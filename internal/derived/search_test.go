@@ -275,3 +275,23 @@ func FuzzLexicalFTS(f *testing.F) {
 		}
 	})
 }
+
+func TestLiteralSearchGrants(t *testing.T) {
+	s := testStore(t)
+	for _, policy := range []access.EffectivePolicy{
+		{}, {ReadPrefixes: []string{"/team/", "/a%_/", "/Été/"}},
+		{ReadPrefixes: []string{"/", "/private/a%_/"}, ProtectedReadPrefixes: []string{"/private/"}},
+	} {
+		clause, args := authorizedPrefixes(policy, "c")
+		for _, p := range []string{"/team/a.md", "/TEAM/a.md", "/team", "/a%_/a.md", "/abc/a.md", "/Été/a.md", "/Private/a.md", "/private/a%_/ok.md", "/private/abc/a.md", "/trash/a.md", "/Trash/a.md"} {
+			var allowed bool
+			if err := s.DB.QueryRow(`SELECT `+clause+` FROM (SELECT ? AS path) c`, append(args, p)...).Scan(&allowed); err != nil {
+				t.Fatal(err)
+			}
+			_, err := access.AuthorizePath(policy, p, "read")
+			if want := err == nil && !strings.HasPrefix(p, "/trash/"); allowed != want {
+				t.Fatal(policy, p, allowed, want)
+			}
+		}
+	}
+}

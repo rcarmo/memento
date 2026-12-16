@@ -81,7 +81,7 @@ func TestChunkStoreAndSearchFailures(t *testing.T) {
 	info := client.ModelInfo()
 	opts := SemanticSearchOptions{model: &info, policy: ChunkPolicy(info, 4096)}
 	_, _ = db.Exec("ALTER TABLE concept_embedding_chunks RENAME COLUMN text TO missing")
-	if _, err := semanticCandidateRows(t.Context(), db, access.EffectivePolicy{ReadPrefixes: []string{"/"}}, opts); err == nil {
+	if _, err := semanticCandidateRows(t.Context(), db, access.EffectivePolicy{ReadPrefixes: []string{"/"}}, opts, make([]float32, info.Dimensions), 1); err == nil {
 		t.Fatal("query")
 	}
 	if _, err := index.SearchSemantic(t.Context(), access.EffectivePolicy{ReadPrefixes: []string{"/"}}, SemanticSearchOptions{SearchOptions: SearchOptions{Query: "word", Limit: 1}}, client); err == nil {
@@ -97,11 +97,11 @@ func TestChunkStoreAndSearchFailures(t *testing.T) {
 	defer db.Close()
 	_, _ = db.Exec("ALTER TABLE concept_embedding_chunks RENAME COLUMN text TO missing")
 	_, _ = db.Exec("ALTER TABLE concept_embedding_chunks RENAME COLUMN missing TO text; UPDATE concepts SET tags_json='bad' WHERE id='id'")
-	if _, err := semanticCandidateRows(t.Context(), db, access.EffectivePolicy{ReadPrefixes: []string{"/"}}, opts); err == nil {
+	if _, err := semanticCandidateRows(t.Context(), db, access.EffectivePolicy{ReadPrefixes: []string{"/"}}, opts, make([]float32, info.Dimensions), 1); err == nil {
 		t.Fatal("decode")
 	}
 	_ = db.Close()
-	if _, err := semanticCandidateRows(t.Context(), db, access.EffectivePolicy{ReadPrefixes: []string{"/"}}, opts); err == nil {
+	if _, err := semanticCandidateRows(t.Context(), db, access.EffectivePolicy{ReadPrefixes: []string{"/"}}, opts, make([]float32, info.Dimensions), 1); err == nil {
 		t.Fatal("closed")
 	}
 }

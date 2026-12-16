@@ -18,3 +18,13 @@ Feature: Navigation, Markdown editing and proposal review
     And a correction creates a new proposal
     And retrying an interrupted application reuses the operation key
     And locking clears the document and prevents delayed replies from restoring it
+
+  @ux-editor-002
+  Scenario: Browse and search readable files without replacing a draft or review
+    Given a reader can see only the projects namespace
+    When the reader filters the file tree or searches by words or meaning
+    Then only readable saved files appear, including those beyond the first page
+    And full text remains available without the semantic model
+    When a writer or reviewer previews a related file
+    Then the draft, change reason, proposal selection and unsent comment survive
+    And locking clears results and prevents late replies from restoring them

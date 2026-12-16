@@ -40,6 +40,8 @@ func TestUIAuditServer(t *testing.T) {
 		}
 		files[fmt.Sprintf("/%s/node-%03d.md", namespace, i)] = fmt.Sprintf("---\nid: '%08x-0000-4000-8000-000000000000'\ntype: %s\ntitle: Node %03d\nstatus: active\ntags: [audit, group%d]\ncreated_at: 2026-01-01T00:00:00Z\nupdated_at: 2026-01-01T00:00:00Z\nupdated_by: ui-audit\n---\nAudit body %d [next](/projects/node-000.md)\n", i+1, kind, i, i%6, i)
 	}
+	files["/projects/node-117.md"] += "Restore transactions with WAL.\n"
+	files["/private/node-002.md"] += "Confidential backup schedule.\n"
 	files["/trash/old.md"] = "---\nid: 'eeeeeeee-0000-4000-8000-000000000000'\ntype: concept\ntitle: Trashed\nstatus: tombstone\ncreated_at: 2026-01-01T00:00:00Z\nupdated_at: 2026-01-01T00:00:00Z\nupdated_by: ui-audit\n---\nOld\n"
 	installMutationFiles(t, seed, files)
 	var config RuntimeConfig
@@ -73,7 +75,18 @@ func TestUIAuditServer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err = db.Exec(`CREATE TABLE concept_embedding_policy(concept_id TEXT PRIMARY KEY,policy TEXT);INSERT INTO concept_embedding_policy SELECT concept_id,'fixture' FROM concept_embeddings;CREATE TABLE concept_embedding_chunks(concept_id TEXT,ordinal INTEGER,document_hash TEXT,model_revision TEXT,text TEXT,embedding_blob BLOB,embedding_norm REAL); INSERT INTO concept_embedding_chunks SELECT concept_id,0,embedding_text_hash,model_revision,'fixture',embedding_blob,embedding_norm FROM concept_embeddings`); err != nil {
+	// Use a deterministic local query encoder. The real scoped SQLite search
+	// must rank the matching chunk, not just return paths in inventory order.
+	client := editorTestEncoder{}
+	runtime.Jobs.Controls.SemanticClient = client
+	second := make([]byte, 8)
+	binary.LittleEndian.PutUint32(second[4:], math.Float32bits(1))
+	if _, err = db.Exec(`CREATE TABLE concept_embedding_policy(concept_id TEXT PRIMARY KEY,policy TEXT);
+ INSERT INTO concept_embedding_policy SELECT concept_id,? FROM concept_embeddings`, derived.ChunkPolicy(client.ModelInfo(), 0)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`CREATE TABLE concept_embedding_chunks(concept_id TEXT,ordinal INTEGER,document_hash TEXT,model_revision TEXT,text TEXT,embedding_blob BLOB,embedding_norm REAL);
+ INSERT INTO concept_embedding_chunks SELECT concept_id,0,embedding_text_hash,model_revision,c.body,CASE WHEN e.path IN ('/projects/node-117.md','/private/node-002.md') THEN ? ELSE embedding_blob END,embedding_norm FROM concept_embeddings e JOIN concepts c ON c.id=e.concept_id`, second); err != nil {
 		t.Fatal(err)
 	}
 	if err = derived.PrepareSemanticGraphCache(ctx, db); err != nil {

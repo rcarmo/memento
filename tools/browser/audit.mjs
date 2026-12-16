@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { auditAdminDirectory } from './admin-audit.mjs';
+import { auditSearch } from './search-audit.mjs';
 import { auditEditor } from './editor-audit.mjs';
 import { auditDense, auditFiltering } from './graph-audit.mjs';
 import { auditNavigation } from './navigation-audit.mjs';
@@ -206,6 +207,7 @@ try {
  await check('API failure, retry and error dismissal',async(page)=>{
   await page.route('**/graph/api/v1/overview',r=>r.fulfill({status:500,json:{error:'snapshot offline'}}));await page.goto(base+'/graph');await page.locator('.toast-error').filter({hasText:'snapshot offline'}).waitFor();await page.locator('.toast-error').click();assert.equal(await page.locator('.toast-error').count(),0);await page.unroute('**/graph/api/v1/overview');await page.getByRole('button',{name:'Overview',exact:true}).click();await waitNodes(page,120);
  });
+ await check('real editor tree, scoped search, preview and lock', page => auditSearch(page, base));
  // Publication advances Git and invalidates the synthetic embeddings. Run it last.
  await check('real editor permissions, syntax highlighting, proposal review and publication', page => auditEditor(page, base));
  console.log(JSON.stringify({passed:results.filter(r=>r.status==='passed').length,failed:results.filter(r=>r.status==='failed').length,notRun:results.filter(r=>r.status==='not_run').length}));

@@ -65,6 +65,19 @@ func inventoryPrefixReadable(policy access.EffectivePolicy, prefix string) bool 
 	return false
 }
 
+// The editor tree needs every visible path, but no document bodies. Share
+// traversal and pruning with inventory without rescanning for each page.
+func (c *ProposalControls) inventoryPaths(policy access.EffectivePolicy, prefix string) ([]string, error) {
+	return repository.ListBundlePaths(c.Queue.Paths.CurrentDir, repository.BundleFilter{
+		IncludePath: func(path string) bool {
+			return strings.HasPrefix(path, prefix) && (strings.HasPrefix(prefix, "/trash/") || !strings.HasPrefix(path, "/trash/")) && readable(policy, path)
+		},
+		IncludeDirectory: func(directory string) bool {
+			return (strings.HasPrefix(prefix, directory) || strings.HasPrefix(directory, prefix)) && inventoryPrefixReadable(policy, directory)
+		},
+	})
+}
+
 // Inventory prunes directory traversal before pagination and parses only the
 // selected concepts. Cursor is a lexical path boundary, not an opaque token.
 // Nil fields means all defaults; an explicit empty list must fail.
@@ -114,14 +127,7 @@ func (c *ProposalControls) inventory(ctx context.Context, actor ProposalActor, p
 		sort.Strings(unknown)
 		return nil, options, &Error{"validation_error", "unsupported inventory fields: " + strings.Join(unknown, ", ")}
 	}
-	paths, err := repository.ListBundlePaths(c.Queue.Paths.CurrentDir, repository.BundleFilter{
-		IncludePath: func(path string) bool {
-			return strings.HasPrefix(path, prefix) && (strings.HasPrefix(prefix, "/trash/") || !strings.HasPrefix(path, "/trash/")) && readable(actor.Policy, path)
-		},
-		IncludeDirectory: func(directory string) bool {
-			return (strings.HasPrefix(prefix, directory) || strings.HasPrefix(directory, prefix)) && inventoryPrefixReadable(actor.Policy, directory)
-		},
-	})
+	paths, err := c.inventoryPaths(actor.Policy, prefix)
 	if err != nil {
 		return nil, options, err
 	}

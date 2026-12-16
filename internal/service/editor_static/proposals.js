@@ -17,7 +17,7 @@ function correctable(p) {
     Object.entries(change).every(([name, value]) => value == null || ['kind', 'path', 'body'].includes(name));
 }
 
-export function createQueue({ $, run, button, element, highlight, message, openFile, selectionChanged, afterPublish }) {
+export function createQueue({ $, run, button, element, highlight, message, openFile, related, selectionChanged, afterPublish }) {
   const queue = $('queue'), items = $('items'), detail = $('detail'), decisions = $('decisions');
   let cursor, selected, status = 'pending';
 
@@ -158,7 +158,8 @@ export function createQueue({ $, run, button, element, highlight, message, openF
       target.className = 'row';
       target.append(element('code', `${change.kind} · ${path}`));
       if (change.kind === 'patch' || change.kind === 'attach_asset_pack') {
-        target.append(button('Open file', call => openFile(call, change.path)));
+        target.append(button('Related files', call => related(call, change.path)),
+          button('Open file', call => openFile(call, change.path)));
       }
       detail.append(target);
     }

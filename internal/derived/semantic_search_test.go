@@ -275,3 +275,49 @@ func TestSearchChunkPolicyAndLegacyClient(t *testing.T) {
 		t.Fatal(page, err)
 	}
 }
+
+func TestSemanticSearchRejectsMovedPath(t *testing.T) {
+	index := semanticSearchIndex(t)
+	db, err := Connect(t.Context(), index.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec(`UPDATE concepts SET path='/private/moved.md' WHERE path='/a.md'`); err != nil {
+		t.Fatal(err)
+	}
+	client := &semanticChunkClientStub{semanticClientStub: semanticClientStub{info: SemanticModelInfo{"m", 2, "v"}, vector: []float32{1, 0}}}
+	page, err := index.SearchSemantic(t.Context(), access.EffectivePolicy{ReadPrefixes: []string{"/"}, ProtectedReadPrefixes: []string{"/private/"}}, SemanticSearchOptions{SearchOptions: SearchOptions{Query: "Title", Limit: 1}}, client)
+	if err != nil || len(page.Results) != 1 || page.Results[0].Path != "/b.md" || page.NextCursor != nil {
+		t.Fatal(page, err)
+	}
+}
+
+func TestSemanticSearchChunkWinnerAndTie(t *testing.T) {
+	index := semanticSearchIndex(t)
+	db, err := Connect(t.Context(), index.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// The first chunk loses. Of two equal later chunks, the lower ordinal wins.
+	if _, err = db.Exec(`UPDATE concept_embedding_chunks SET embedding_blob=? WHERE concept_id='id'`, semanticBlob(0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`INSERT INTO concept_embedding_chunks VALUES ('id',2,'h','v','equal later',?,1),('id',1,'h','v','first best',?,1)`, semanticBlob(1, 0), semanticBlob(1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	client := &semanticChunkClientStub{semanticClientStub: semanticClientStub{info: SemanticModelInfo{"m", 2, "v"}, vector: []float32{1, 0}}}
+	policy := access.EffectivePolicy{ReadPrefixes: []string{"/"}}
+	opts := SemanticSearchOptions{SearchOptions: SearchOptions{Query: "Title", Limit: 1}}
+	page, err := index.SearchSemantic(t.Context(), policy, opts, client)
+	if err != nil || len(page.Results) != 1 || page.Results[0].Snippet != "first best" || page.Results[0].Path != "/a.md" {
+		t.Fatal(page, err)
+	}
+	if _, err = db.Exec(`UPDATE concept_embedding_chunks SET embedding_norm=0 WHERE concept_id='id' AND ordinal=2`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = index.SearchSemantic(t.Context(), policy, opts, client); err == nil {
+		t.Fatal("corruption in losing chunk ignored")
+	}
+}

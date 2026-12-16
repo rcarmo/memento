@@ -100,6 +100,8 @@ func (h editorHTTP) handle(ctx context.Context, method, route string, headers ma
 			status = 403
 		case "conflict", "needs_rebase", "idempotency_conflict":
 			status = 409
+		case "derived_index_unavailable":
+			status = 503
 		case "not_found":
 			status = 404
 		}
@@ -115,6 +117,8 @@ func (h editorHTTP) handle(ctx context.Context, method, route string, headers ma
 var errEditorUnchanged = &Error{"validation_error", "No changes after Markdown normalisation."}
 
 type editorRequest struct {
+	Query    string         `json:"query"`
+	Mode     string         `json:"mode"`
 	Path     string         `json:"path"`
 	Cursor   *string        `json:"cursor"`
 	Base     string         `json:"base_revision"`
@@ -137,6 +141,20 @@ func (r editorRequest) run(ctx context.Context, c *ProposalControls, actor Propo
 	proposer := access.RequireRole(policy, "proposer") == nil
 	repo := defaultProposalRepository()
 	switch action {
+	case "tree":
+		if r.Path == "" {
+			r.Path = "/"
+		}
+		if err := validateInventoryPrefix(r.Path); err != nil {
+			return nil, opts, err
+		}
+		if !inventoryPrefixReadable(policy, r.Path) {
+			return nil, opts, &Error{"forbidden", "No access to this directory."}
+		}
+		paths, err := c.inventoryPaths(policy, r.Path)
+		return map[string]any{"paths": paths, "principal": policy.Principal, "proposer": proposer, "semantic": c.editorSemantic()}, opts, err
+	case "search":
+		return r.editorSearch(ctx, c, actor)
 	case "files":
 		if r.Path == "" {
 			r.Path = "/"
@@ -174,7 +192,7 @@ func (r editorRequest) run(ctx context.Context, c *ProposalControls, actor Propo
 		if err != nil {
 			return nil, opts, err
 		}
-		return map[string]any{"path": r.Path, "title": doc.Frontmatter.Title, "yaml": strings.TrimSpace(meta), "body": doc.Body, "editable": writable && !readOnly, "auditable": writable}, opts, nil
+		return map[string]any{"path": r.Path, "title": doc.Frontmatter.Title, "tags": doc.Frontmatter.Tags, "description": doc.Frontmatter.Description, "yaml": strings.TrimSpace(meta), "body": doc.Body, "editable": writable && !readOnly, "auditable": writable}, opts, nil
 	}
 	if !writable {
 		return nil, opts, &Error{"forbidden", "Proposer role and write access required."}

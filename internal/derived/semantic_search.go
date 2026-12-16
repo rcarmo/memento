@@ -2,6 +2,7 @@ package derived
 
 import (
 	"context"
+	"database/sql"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -18,11 +19,6 @@ type SemanticSearchOptions struct {
 	MaxCandidates int
 	model         *SemanticModelInfo
 	policy        string
-}
-type semanticRow struct {
-	result SearchResult
-	blob   []byte
-	norm   float64
 }
 
 func (i *Index) SearchSemantic(ctx context.Context, policy access.EffectivePolicy, options SemanticSearchOptions, client SemanticClient) (page SearchPage, err error) {
@@ -43,8 +39,8 @@ func (i *Index) SearchSemantic(ctx context.Context, policy access.EffectivePolic
 	}
 	queryNorm, _ := semanticNorm(queryVector)
 	options.model = &info
-	options.policy = ChunkPolicy(info, i.MaxInputChars)
 	err = i.withChunkStore(ctx, func(s ContentStore) error {
+		options.policy = ChunkPolicy(info, s.MaxInputChars)
 		offset, e := decodeOffset(options.Cursor)
 		if e != nil {
 			return e
@@ -58,26 +54,15 @@ func (i *Index) SearchSemantic(ctx context.Context, policy access.EffectivePolic
 		if e != nil {
 			return e
 		}
-		rows, e := semanticCandidateRows(ctx, s.DB, policy, options)
+		best, e := semanticCandidateRows(ctx, s.DB, policy, options, queryVector, queryNorm)
 		if e != nil {
 			return e
 		}
-		candidates := make([]SemanticCandidate, 0, len(rows))
-		best := map[string]SemanticCandidate{}
-		byID := map[string]SearchResult{}
-		for _, row := range rows {
-			cosine, e := semanticBlobCosine(queryVector, queryNorm, row.blob, row.norm, info.Dimensions)
-			if e != nil {
-				return e
-			}
-			previous, found := best[row.result.ConceptID]
-			if !found || cosine > previous.Cosine {
-				best[row.result.ConceptID] = SemanticCandidate{row.result.ConceptID, row.result.Path, cosine}
-				byID[row.result.ConceptID] = row.result
-			}
-		}
-		for _, candidate := range best {
-			candidates = append(candidates, candidate)
+		candidates := make([]SemanticCandidate, 0, len(best))
+		byID := make(map[string]SearchResult, len(best))
+		for _, item := range best {
+			candidates = append(candidates, SemanticCandidate{item.ConceptID, item.Path, item.Score})
+			byID[item.ConceptID] = item
 		}
 		lexicalIDs := []string{}
 		if options.Hybrid {
@@ -109,13 +94,13 @@ func (i *Index) SearchSemantic(ctx context.Context, policy access.EffectivePolic
 	})
 	return page, err
 }
-func semanticCandidateRows(ctx context.Context, db executor, policy access.EffectivePolicy, options SemanticSearchOptions) ([]semanticRow, error) {
+func semanticCandidateRows(ctx context.Context, db executor, policy access.EffectivePolicy, options SemanticSearchOptions, query []float32, queryNorm float64) ([]SearchResult, error) {
 	var tables int
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('concept_embedding_chunks','concept_embedding_policy')").Scan(&tables); err != nil {
 		return nil, err
 	}
 	if tables != 2 {
-		return []semanticRow{}, nil
+		return []SearchResult{}, nil
 	}
 	scope, args := authorizedPrefixes(policy, "e")
 	conditions := []string{"e.status = 'ready'", scope, "EXISTS(SELECT 1 FROM concept_embedding_policy p WHERE p.concept_id=e.concept_id AND p.policy=?)"}
@@ -146,12 +131,11 @@ func semanticCandidateRows(ctx context.Context, db executor, policy access.Effec
 		conditions[index] = "(" + conditions[index] + ")"
 	}
 	// Score all authorized chunks before taking the best per item and ranking.
-	parameters = append(parameters, -1)
-	rows, err := db.QueryContext(ctx, `SELECT c.id,c.path,c.title,c.type,c.status,c.tags_json,k.text,k.embedding_blob,k.embedding_norm FROM concept_embeddings e JOIN concepts c ON c.id=e.concept_id JOIN concept_embedding_chunks k ON k.concept_id=c.id AND k.document_hash=e.embedding_text_hash AND k.model_revision=e.model_revision WHERE `+strings.Join(conditions, " AND ")+` ORDER BY e.path,c.id,k.ordinal LIMIT ?`, parameters...)
+	rows, err := db.QueryContext(ctx, `SELECT c.id,c.path,c.title,c.type,c.status,c.tags_json,k.text,k.embedding_blob,k.embedding_norm FROM concept_embeddings e JOIN concepts c ON c.id=e.concept_id AND c.path=e.path JOIN concept_embedding_chunks k ON k.concept_id=c.id AND k.document_hash=e.embedding_text_hash AND k.model_revision=e.model_revision WHERE `+strings.Join(conditions, " AND ")+` ORDER BY k.concept_id,k.ordinal`, parameters...)
 	if err != nil {
 		return nil, err
 	}
-	return readSemanticRows(rows)
+	return readSemanticRows(rows, query, queryNorm)
 }
 
 type semanticRows interface {
@@ -161,25 +145,49 @@ type semanticRows interface {
 	Close() error
 }
 
-func readSemanticRows(rows semanticRows) ([]semanticRow, error) {
+// Chunks arrive by concept and ordinal. Score every chunk (including those
+// after the winner) to preserve corruption checks and the earliest-ordinal tie
+// break. Retain one result per authorised concept, never an entire vector set.
+func readSemanticRows(rows semanticRows, query []float32, queryNorm float64) ([]SearchResult, error) {
 	defer rows.Close()
-	out := []semanticRow{}
+	out := []SearchResult{}
+	var row SearchResult
+	var tags string
+	var blob sql.RawBytes
+	var norm float64
 	for rows.Next() {
-		var row semanticRow
-		var tags string
-		if err := rows.Scan(&row.result.ConceptID, &row.result.Path, &row.result.Title, &row.result.ConceptType, &row.result.Status, &tags, &row.result.Snippet, &row.blob, &row.norm); err != nil {
+		if err := rows.Scan(&row.ConceptID, &row.Path, &row.Title, &row.ConceptType, &row.Status, &tags, &row.Snippet, &blob, &norm); err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal([]byte(tags), &row.result.Tags); err != nil {
+		cosine, err := semanticBlobCosine(query, queryNorm, blob, norm, len(query))
+		if err != nil {
 			return nil, err
 		}
-		if row.result.Tags == nil {
-			row.result.Tags = []string{}
+		if n := len(out); n > 0 && out[n-1].ConceptID == row.ConceptID {
+			if cosine > out[n-1].Score {
+				out[n-1].Score = cosine
+				out[n-1].Snippet = row.Snippet
+			}
+			continue
 		}
-		row.result.Snippet = boundedSnippet(row.result.Snippet)
+		row.Score = cosine
+		// Reset the target so JSON cannot overwrite tags retained by earlier rows.
+		row.Tags = nil
+		if err := json.Unmarshal([]byte(tags), &row.Tags); err != nil {
+			return nil, err
+		}
+		if row.Tags == nil {
+			row.Tags = []string{}
+		}
 		out = append(out, row)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Snippet = boundedSnippet(out[i].Snippet)
+	}
+	return out, nil
 }
 func semanticNorm(vector []float32) (float64, error) {
 	sum := 0.0

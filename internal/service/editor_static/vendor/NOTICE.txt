@@ -5,3 +5,17 @@ sha512-6teYk0bA0nR3QP0ihGMoxuKzpl5W80FpnHpBJpgy66NK3cZv5b/d/HY8PnRvfSsCG1MTfr92u
 From the unpacked npm package, using Terser 5.19.2:
   terser lib/codemirror.js mode/meta.js mode/{xml,markdown,yaml,diff,javascript,go,python,shell,sql}/*.js addon/edit/continuelist.js addon/runmode/runmode.js -c -m
 Prepend the licence notice in codemirror.js. Copy lib/codemirror.css without trailing whitespace.
+
+@pierre/trees 1.3.0 (Apache-2.0) and Preact 11.0.0-beta.0 (MIT)
+See Trees-LICENSE.txt for the licences and upstream notices.
+https://registry.npmjs.org/@pierre/trees/-/trees-1.3.0.tgz
+sha512-q4NfcZCGnhPHqdNyQhsXUthafnoxcm7vdbMukDqQUkdKEUxVm3xU+r31Fzc6b+Casc+fA9hG6C/yDgjEGGEsEg==
+https://registry.npmjs.org/preact/-/preact-11.0.0-beta.0.tgz
+sha512-IcODoASASYwJ9kxz7+MJeiJhvLriwSb4y4mHIyxdgaRZp6kPUud7xytrk/6GZw8U3y6EFJaRb5wi9SrEK+8+lg==
+
+In an empty project scratch directory with its own package.json:
+  npm install --prefix "$PWD" --save-exact --ignore-scripts --legacy-peer-deps @pierre/trees@1.3.0 esbuild@0.28.2
+  echo "export { FileTree } from '@pierre/trees';" > entry.js
+  node_modules/.bin/esbuild entry.js --bundle --minify --format=esm --platform=browser --target=es2022 --metafile=meta.json --outfile=trees.js
+Check the npm lockfile integrity fields above and the inputs in meta.json.
+Only Trees and Preact are in the browser bundle. Prepend the notice in trees.js.

@@ -637,6 +637,35 @@
         "docs/proposals.md"
       ],
       "notes": "The browser uses separate author and reviewer sessions, delays a response across lock and retries a lost reply after publication."
+    },
+    {
+      "id": "ux-editor-002",
+      "feature": "testdata/features/ux/editor/sections.feature",
+      "title": "Browse and search readable files without replacing a draft or review",
+      "status": "automated",
+      "browser_cases": [
+        "real editor tree, scoped search, preview and lock",
+        "real editor permissions, syntax highlighting, proposal review and publication"
+      ],
+      "go_tests": [
+        {
+          "file": "internal/service/editor_search_test.go",
+          "name": "TestEditorSearch"
+        },
+        {
+          "file": "internal/derived/search_test.go",
+          "name": "TestLiteralSearchGrants"
+        },
+        {
+          "file": "internal/derived/semantic_search_test.go",
+          "name": "TestSemanticSearchRejectsMovedPath"
+        }
+      ],
+      "evidence_paths": [
+        "tools/browser/search-audit.mjs",
+        "tools/browser/editor-audit.mjs"
+      ],
+      "notes": "Uses the real file tree and scoped index with a deterministic test encoder. The browser also tests the disabled model control and late replies across a change of identity."
     }
   ]
 }

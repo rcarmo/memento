@@ -54,6 +54,9 @@ export async function auditDiagnostics(page) {
     await page.locator('.inspector').getByRole('button',{name:b.title,exact:true}).click();
     await page.waitForFunction(title=>document.querySelector('.inspector h2')?.textContent===title,b.title);
     await page.waitForFunction(id=>window.__mementoGraphScene.selectedId===id,b.id);
+    // Selection and the title come from the overview. The target's own
+    // findings replace overview findings only once its detail reply renders.
+    await page.getByTestId('relationship-summary').filter({hasText:'1 inbound / 0 outbound'}).waitFor();
     assert.equal(await page.locator('.diagnostics li').count(),0,'detail snapshot has no target diagnostics');
     failDetail=true;
     await page.evaluate(id=>{const s=window.__mementoGraphScene;s.callbacks.select(s.nodes.find(n=>n.id===id));},a.id);

@@ -1,4 +1,6 @@
 import { request } from './api.js';
+import { FileTree } from './vendor/trees.js';
+import { createSearch } from './search.js';
 import { createQueue } from './proposals.js';
 
 const $ = id => document.getElementById(id);
@@ -7,10 +9,11 @@ const markdown = { name: 'markdown', highlightFormatting: true, strikethrough: t
   taskLists: true, fencedCodeBlockHighlighting: true };
 let cm;
 new ResizeObserver(() => cm?.refresh()).observe($('source'));
-let token = '', epoch = 0, pending = false, file, cursor, directory, reviewed, submitted;
+let token = '', epoch = 0, pending = false, file, tree, reviewed, submitted;
 const dirty = () => file && cm.getValue() !== file.body && cm.getValue() !== submitted;
 const discard = () => !dirty() || confirm('Discard your unsubmitted changes?');
-const queue = createQueue({ $, run, button, element, highlight, message, openFile,
+const search = createSearch({ $, run, button, element, highlight, openFile, markdown });
+const queue = createQueue({ related: search.related, $, run, button, element, highlight, message, openFile,
   // Selecting a row changes the current entry, not the Back stack. A late
   // response must never rewrite a different section or a pending traversal.
   selectionChanged(id) {
@@ -19,6 +22,7 @@ const queue = createQueue({ $, run, button, element, highlight, message, openFil
     if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
   },
   afterPublish() {
+    search.clear();
     if (!file) return;
     closePanel();
     file.stale = true;
@@ -42,11 +46,13 @@ function closePanel() {
 function lock() {
   epoch++;
   token = $('token').value = $('intent').value = $('filter').value = '';
-  file = cursor = submitted = directory = undefined;
+  file = submitted = undefined;
+  tree?.cleanUp(); tree = undefined;
+  search.clear(); search.configure(false);
   main.inert = pending = false;
   main.hidden = $('lock').hidden = $('source').hidden = $('status').hidden = true;
   canPropose = false; routePending = false;
-  for (const id of ['metadata', 'review', 'reload', 'audit', 'restricted']) $(id).hidden = true;
+  for (const id of ['related', 'metadata', 'review', 'reload', 'audit', 'restricted']) $(id).hidden = true;
   $('login').hidden = $('empty').hidden = false;
   $('login').inert = false;
   $('title').textContent = 'Select a Markdown file';
@@ -143,16 +149,15 @@ function createEditor() {
     $('position').textContent = `Ln ${line + 1}, Col ${ch + 1}`;
   });
 }
-function filter() {
-  const query = $('filter').value.toLowerCase();
-  let count = 0;
-  for (const item of $('files').children) {
-    item.hidden = !item.textContent.toLowerCase().includes(query);
-    if (item.dataset.path === file?.path) item.setAttribute('aria-current', 'true');
-    else item.removeAttribute('aria-current');
-    if (!item.hidden) count++;
+function selectFile() {
+  const path = file?.path.slice(1);
+  for (const previous of tree.getSelectedPaths()) {
+    if (previous !== path) tree.getItem(previous)?.deselect();
   }
-  $('count').textContent = count + (cursor ? '+' : '');
+  const item = path && tree.getItem(path);
+  if (!item) return;
+  item.select();
+  if (!tree.isSearchOpen()) tree.scrollToPath(path, { focus: false });
 }
 async function openFile(call, path, correction) {
   const fromQueue = !queueElement.hidden;
@@ -161,14 +166,14 @@ async function openFile(call, path, correction) {
   if (correction && (!data.editable || repo_revision !== correction.current_revision)) {
     throw new Error('Access or the repository changed. Refresh the proposal before correcting it.');
   }
-  closePanel(); showFiles(false);
+  search.close(); closePanel(); showFiles(false);
   file = { ...data, base_revision: repo_revision };
   submitted = undefined;
   $('intent').value = correction ? `Corrects ${correction.proposal_id}: ` : '';
   $('correction').hidden = !correction;
   $('correction').textContent = correction ? `New draft from ${correction.proposal_id} · ${correction.review_comment || 'Review changes before submitting a new proposal.'}` : '';
   $('empty').hidden = true;
-  $('source').hidden = $('status').hidden = $('metadata').hidden = $('reload').hidden = false;
+  $('related').hidden = $('source').hidden = $('status').hidden = $('metadata').hidden = $('reload').hidden = false;
   $('title').textContent = data.title;
   $('filepath').textContent = data.path;
   $('revision').textContent = repo_revision.slice(0, 10);
@@ -184,28 +189,40 @@ async function openFile(call, path, correction) {
     history.replaceState(null, '', '/editor');
   }
   queueElement.hidden = true;
-  cm.refresh(); filter(); status();
+  cm.refresh(); selectFile(); status();
   return true;
 }
-async function list(call, path, next) {
-  const { data } = await call('files', { path, cursor: next });
-  if (!next) {
-    $('filter').value = '';
-    $('files').replaceChildren();
-  }
-  directory = path;
-  cursor = data.next_cursor;
+async function list(call, path) {
+  const { data } = await call('tree', { path });
+  tree?.cleanUp();
+  $('files').replaceChildren();
   $('identity').textContent = data.principal;
   canPropose = data.proposer;
+  search.configure(data.semantic);
   $('path').value = path;
-  for (const entry of data.entries) {
-    const item = button('', call => openFile(call, entry.path));
-    item.dataset.path = entry.path;
-    item.append(element('strong', entry.title), element('code', entry.path));
-    $('files').append(item);
-  }
-  $('more').hidden = !cursor;
-  filter();
+  $('filter').value = '';
+  $('count').textContent = data.paths.length;
+  $('files').hidden = !data.paths.length;
+  $('noFiles').hidden = data.paths.length > 0;
+  tree = new FileTree({
+    paths: data.paths.map(path => path.slice(1)), initialExpansion: 'open', itemHeight: 31, stickyFolders: true,
+    onSearchChange(value) {
+      if (!value) $('filter').value = '';
+      const matches = value ? tree.getSearchMatchingPaths().length : data.paths.length;
+      $('noFiles').hidden = matches > 0;
+      $('files').hidden = !matches;
+    },
+    onSelectionChange(paths) {
+      if (paths.length !== 1 || !paths[0].endsWith('.md') || '/' + paths[0] === file?.path) return;
+      const model = tree;
+      run(async call => {
+        try { await openFile(call, '/' + paths[0]); }
+        finally { if (tree === model && '/' + paths[0] !== file?.path) selectFile(); }
+      })();
+    },
+  });
+  tree.render({ containerWrapper: $('files') });
+  selectFile();
 }
 // These two sections share one tab-local session. The URL records the section,
 // never the credential, review comment, Markdown text or operation key.
@@ -230,6 +247,7 @@ function pushSection(url) {
   markSection();
 }
 async function showSection(call, initial = false) {
+  search.close();
   const fragment = new URLSearchParams(location.hash.slice(1));
   $('restricted').hidden = true;
   if (proposalsPage()) {
@@ -276,12 +294,12 @@ $('login').onsubmit = run(async call => {
   main.hidden = $('lock').hidden = false;
   await showSection(call, true);
 });
-$('filter').oninput = filter;
+$('filter').oninput = () => tree.setSearch($('filter').value || null);
+$('related').onclick = run(call => search.related(call, file.path));
 $('location').onsubmit = run(call => {
   const path = $('path').value;
   return path.endsWith('.md') ? openFile(call, path) : list(call, path);
 });
-$('more').onclick = run(call => list(call, directory, cursor));
 $('reload').onclick = run(call => openFile(call, file.path));
 $('browse').onclick = () => { closePanel(); showFiles(true); };
 $('dismiss').onclick = () => showFiles(false);
@@ -346,6 +364,7 @@ window.addEventListener('beforeunload', event => {
 window.addEventListener('pagehide', lock);
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !pending) {
+    if (search.escape()) return;
     if (proposalsPage()) {
       if (queueElement.classList.contains('inspecting')) $('return').click();
     } else { closePanel(); showFiles(false); }

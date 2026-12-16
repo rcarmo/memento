@@ -25,10 +25,11 @@
   <main hidden>
     <aside id="browser">
       <div class="row"><h2>Files</h2><span id="count"></span><button id="dismiss" aria-label="Close files">×</button></div>
+      <button class="primary" id="searchFiles">Search files</button>
       <form id="location"><input id="path" aria-label="Directory or file path" value="/" placeholder="/projects/ or /file.md" spellcheck="false"><button>Go</button></form>
-      <input type="search" id="filter" aria-label="Filter loaded files" placeholder="Filter loaded files…">
+      <input type="search" id="filter" aria-label="Filter file paths" placeholder="Filter paths…" autocomplete="off">
       <div id="files"></div>
-      <button id="more" hidden>Load more files</button>
+      <p id="noFiles" hidden>No matching paths.</p>
     </aside>
     <section id="work">
       <div class="row" id="toolbar">
@@ -41,12 +42,12 @@
       <div id="source" hidden></div>
       <div id="status" class="row" hidden><span id="state"></span><span id="position"></span><code id="revision"></code></div>
       <div class="row" id="actions">
-        <button id="metadata" hidden>YAML</button><button id="audit" hidden>Audit saved file</button>
+        <button id="related" hidden>Related files</button><button id="metadata" hidden>YAML</button><button id="audit" hidden>Audit saved file</button>
         <button class="primary" id="review" hidden>Review diff</button>
       </div>
     </section>
     <section id="reviewer" hidden>
-      <div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close panel">×</button></div>
+      <div class="row"><h2 id="heading"></h2><button id="reviewSearch">Search files</button><button id="close" aria-label="Close panel">×</button></div>
       <div id="panel"></div>
       <form id="submit" hidden>
         <label>Reason for this change<input id="intent" required maxlength="500" autocomplete="off" placeholder="What changed and why?"></label>
@@ -57,7 +58,7 @@
     <section id="restricted" hidden><h2>Proposals</h2><p>Sign in with an account that has the proposer role, or choose Editor to browse your files.</p></section>
     <section id="queue" hidden aria-label="Proposal queue">
       <aside>
-        <h2>Proposals</h2>
+        <div class="row"><h2>Proposals</h2><button id="queueSearch">Search files</button></div>
         <div class="row">
           <select aria-label="Proposal status" id="scope">
             <option value="pending">Pending</option><option value="submitted">Awaiting review</option>
@@ -76,10 +77,33 @@
         <button id="older" hidden>Load older proposals</button>
       </aside>
       <article>
-        <div class="row"><button id="return">← Queue</button><h2>Proposal details</h2><button id="again" hidden>Refresh details</button></div>
+        <div class="row"><button id="return">← Queue</button><h2>Proposal details</h2><button id="detailSearch">Search files</button><button id="again" hidden>Refresh details</button></div>
         <div id="detail" tabindex="0" aria-label="Proposal details"></div>
         <div id="decisions"></div>
       </article>
+    </section>
+    <section id="lookup" aria-label="Search saved files" hidden>
+      <div class="row"><h2>Search saved files</h2><button id="endSearch" aria-label="Close search">×</button></div>
+      <div id="searchList">
+        <form id="searchForm">
+          <div class="row">
+            <input id="query" type="search" aria-label="Search query" maxlength="512" required autocomplete="off" spellcheck="false" placeholder="Words or a topic…">
+            <button class="primary">Search</button>
+          </div>
+          <div class="row" role="group" aria-label="Search mode">
+            <label><input type="radio" name="mode" value="lexical" checked>Full text</label>
+            <label><input type="radio" name="mode" value="semantic" id="semantic">Semantic</label>
+          </div>
+        </form>
+        <p id="modelOff" hidden>Semantic search is unavailable. Full text still works.</p>
+        <p id="searchReport" role="status"></p>
+        <div id="hits"></div>
+        <button id="nextHits" hidden>Load more results</button>
+      </div>
+      <div id="peek" hidden>
+        <div class="row"><button id="backHits">← Results</button><button id="editHit">Open in editor</button></div>
+        <div id="saved" tabindex="0" aria-label="Saved file preview"></div>
+      </div>
     </section>
   </main>
 </body>

@@ -177,18 +177,23 @@ func searchQueryError(err error) error {
 	return err
 }
 func prefixConditions(prefixes []string, column string) (string, []any) {
+	// SQLite LIKE folds ASCII case. Grants are literal, case-sensitive paths,
+	// including when a namespace contains a percent sign or underscore.
+	if len(prefixes) == 0 {
+		return "0", nil
+	}
 	clauses := []string{}
 	args := []any{}
 	for _, prefix := range prefixes {
-		clauses = append(clauses, "("+column+" = substr(?,1,length(?) - 1) OR "+column+` LIKE ? ESCAPE '\')`)
-		args = append(args, prefix, prefix, escapeLike(prefix)+"%")
+		clauses = append(clauses, "("+column+" = ? OR instr("+column+", ?) = 1)")
+		args = append(args, strings.TrimSuffix(prefix, "/"), prefix)
 	}
 	return "(" + strings.Join(clauses, " OR ") + ")", args
 }
 func authorizedPrefixes(policy access.EffectivePolicy, alias string) (string, []any) {
 	column := alias + ".path"
 	allowed, args := prefixConditions(policy.ReadPrefixes, column)
-	sql := allowed + " AND " + column + " NOT LIKE '/trash/%'"
+	sql := allowed + " AND " + column + " NOT GLOB '/trash/*'"
 	for _, grant := range access.ProtectedReadGrants(policy) {
 		protected, params := prefixConditions([]string{grant.Prefix}, column)
 		args = append(args, params...)

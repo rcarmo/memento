@@ -57,7 +57,7 @@ func editorCall(t *testing.T, h editorHTTP, actor, action string, payload any, s
 func TestEditorHTTP(t *testing.T) {
 	h, base := editorFixture(t)
 	ctx := t.Context()
-	for _, path := range []string{"/editor", "/editor/", "/editor/proposals", "/editor/proposals.js", "/editor/editor.js", "/editor/api.js", "/editor/editor.css", "/editor/vendor/codemirror.js", "/editor/vendor/CodeMirror-LICENSE.txt"} {
+	for _, path := range []string{"/editor", "/editor/", "/editor/proposals", "/editor/proposals.js", "/editor/editor.js", "/editor/api.js", "/editor/editor.css", "/editor/search.js", "/editor/vendor/trees.js", "/editor/vendor/Trees-LICENSE.txt", "/editor/vendor/codemirror.js", "/editor/vendor/CodeMirror-LICENSE.txt"} {
 		res, err := h.handle(ctx, "GET", path, nil, nil)
 		if err != nil || res.Status != 200 || len(res.Body) == 0 || res.Headers[0][1] != "no-store" {
 			t.Fatal(path, err)
