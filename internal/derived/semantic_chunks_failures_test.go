@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -262,13 +261,13 @@ func TestChunkSearchBeyondCandidatePrefix(t *testing.T) {
 
 func TestIndexLockCancellation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var mu sync.Mutex
-		mu.Lock()
-		defer mu.Unlock()
+		var index Index
+		index.mu.Lock()
+		defer index.mu.Unlock()
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		done := make(chan error, 1)
-		go func() { done <- lockIndex(ctx, &mu) }()
+		go func() { _, err := index.PendingEmbeddingPaths(ctx, 1); done <- err }()
 		// Wait until the goroutine is blocked in its select without advancing time.
 		synctest.Wait()
 		cancel()
