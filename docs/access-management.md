@@ -69,7 +69,7 @@ Every write prefix must be inside a readable prefix. Broad root access and `admi
 
 If you don't have an administrator token, set `MEMENTO_LAN_SETUP=1` in the daemon environment (or in the env file passed to `--env-file`) and restart. Managed access must be enabled. Only turn this on on a trusted LAN: the first person who reaches **Admin** from the LAN can claim the token. If you use a reverse proxy, restrict access at the proxy before enabling setup. Memento checks the direct connection's peer, not forwarding headers.
 
-In **Admin**, choose **Claim human token**. Save the token when it appears, then use it to sign in to **Editor**, **Proposals** or **Admin**. The first successful claim closes setup, including after a restart. Remove the environment setting once you have signed in. If `human-admin` already exists, use an existing administrator to manage the token; LAN setup will not replace, re-enable or overwrite that principal.
+Open **Admin** by its LAN IP address (or a hostname listed in `mcp.allowed_origins`) and choose **Claim human token**. Save the token when it appears, then use it to sign in to **Editor**, **Proposals** or **Admin**. The first successful claim closes setup, including after a restart. Remove the environment setting once you have signed in. If `human-admin` already exists, use an existing administrator to manage the token; LAN setup will not replace, re-enable or overwrite that principal.
 
 If you already have an administrator token, the existing **Principals → Create human token** path works without enabling LAN setup.
 

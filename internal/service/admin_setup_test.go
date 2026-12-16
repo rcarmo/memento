@@ -25,7 +25,7 @@ func TestAdminLANSetup(t *testing.T) {
 		}
 		return result
 	}
-	same := map[string]string{"host": "nas.local:8080", "origin": "http://nas.local:8080"}
+	same := map[string]string{"host": "192.168.1.250:8080", "origin": "http://192.168.1.250:8080"}
 	call("GET", nil, nil, "127.0.0.1", 404)
 	call("POST", same, nil, "192.168.1.20", 404)
 	h.HumanSetup = store
@@ -71,6 +71,25 @@ type setupFailure struct{}
 
 func (setupFailure) HumanSetupAvailable(context.Context) (bool, error) { return false, errSetupTest }
 func (setupFailure) SetupHumanAdmin(context.Context) (string, error)   { return "", errSetupTest }
+
+func TestLANSetupOrigin(t *testing.T) {
+	for _, c := range []struct {
+		host, origin string
+		want         bool
+	}{
+		{"localhost:8000", "http://localhost:8000", true},
+		{"[fd00::1]:8000", "https://[fd00::1]:8000", true},
+		{"nas.local", "https://nas.local", true},
+		{"nas.local", "http://nas.local", false},
+		{"unknown.example", "http://unknown.example", false},
+		{"localhost:bad", "http://localhost:bad", false},
+		{"", "", false},
+	} {
+		if got := setupOriginAllowed(c.host, c.origin, []string{"https://nas.local"}); got != c.want {
+			t.Fatal(c, got)
+		}
+	}
+}
 
 func TestRuntimeLANSetup(t *testing.T) {
 	t.Setenv("MEMENTO_ADMIN_MASTER_KEY", "synthetic-test-master")

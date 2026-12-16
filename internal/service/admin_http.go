@@ -29,6 +29,7 @@ type AdminHTTP struct {
 	navigation            uiNavigation
 	Store                 adminStore
 	HumanSetup            humanSetup
+	setupOrigins          []string
 	ProtectedReadPrefixes []string
 }
 

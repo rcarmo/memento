@@ -389,6 +389,7 @@ func buildModelsOffRuntime(ctx context.Context, config RuntimeConfig, options Mo
 		adminHTTP.Store = managed
 		if setup, _ := ops.lookupEnv("MEMENTO_LAN_SETUP"); setup == "1" {
 			adminHTTP.HumanSetup = managed
+			adminHTTP.setupOrigins = config.MCP.NormalizedOrigins()
 		}
 	}
 	runtime.HTTPHooks.Route = func(ctx context.Context, method, path string, headers map[string]string, body []byte, peer string) (*umcp.HTTPResponse, error) {
