@@ -106,30 +106,13 @@ Selected and visible refreshes accept bounded concept IDs. Full refresh requires
 
 Files under `internal/service/graph_static/` are embedded browser-native modules. `vendor/manifest.json` records versions, sources, licences and SHA-256 digests; Go embedding tests verify that every required asset is present and non-empty.
 
-Three.js provides:
+The Three.js scene renders the layout in 3D. Orbit, zoom, Shift-drag to pan, and use **Fit view** to frame the visible nodes. The layout worker sends transferable positions; the scene coalesces updates into the next frame and stops drawing when idle.
 
-* instanced memory/cluster meshes;
-* curved typed edges and direction cues;
-* depth-aware orbit, pan, zoom and focus transitions;
-* GPU/raycast picking;
-* worker-based refinement of the visible set;
-* expansion from a cluster centroid;
-* label and edge level of detail;
-* mouse, keyboard, trackpad and tablet touch input.
+Typing in **Find** highlights local matches without changing the layout. **Fit matches** frames them and **Filter** restricts the visible graph. **Back** restores the previous graph, camera and selection after local navigation. Changing principal scope clears that history.
 
-Preact provides:
+Explicit links, semantic similarity and shared metadata have separate visibility controls. Semantic links retain dashed lines in the background. Selecting a node highlights its semantic neighbours in green without arrowheads; only explicit links have direction cues. Shared metadata is optional and appears separately in the inspector. Colour, size and visibility changes reuse the current physics layout unless they change the spring set.
 
-* text, namespace, type, tag, principal and status filters;
-* relationship layer toggles and force controls;
-* size and colour selectors;
-* anomaly filters;
-* the provenance/detail inspector and asset/proposal satellites;
-* embedding refresh controls;
-* export controls;
-* node/edge, fetch, layout, render and frame-pressure timings;
-* a persistent warning about unauthenticated access.
-
-Current desktop Chromium, Firefox and Safari are the browser targets. WebGL2 failure produces a clear message. Phone layout is outside this release.
+Chromium and WebKit are required browser-test targets. The audit also covers narrow phone layouts, restores the canvas after WebGL context loss and checks for a visible fallback when WebGL2 is absent.
 
 ## Exports And Validation
 
@@ -137,7 +120,7 @@ PNG comes from the current WebGL canvas. SVG contains a bounded selected neighbo
 
 Generated fixtures cover 500, 2,000 and 10,000 concepts, including chains, stars, dense groups, isolates, broken links, proposals, assets, stale embeddings, duplicates and size outliers.
 
-The Playwright suite defines Chromium, Firefox, WebKit and tablet projects. Fixture and screenshot cases cover disabled/enabled routing, overview, selection, camera input, keyboard and tablet touch, filters, layer and force changes, expansion, inspector, diagnostics, refresh and exports; browser-specific skips keep unsupported rendering paths explicit. Light and dark screenshots catch visual drift.
+The [Playwright audit](../tools/browser/README.md) runs against an isolated Go fixture. It covers overview, selection, camera input, touch, filtering, expansion, diagnostics, refresh and exports. It also checks the shared navigation and authenticated editor, proposals and access manager.
 
 Measured fields include response bytes, server query time, first useful paint, layout start/stability, selection feedback, expansion start, p50/p05 frame rate, dropped frames and browser heap. The target is:
 
@@ -148,7 +131,7 @@ selection feedback      < 100 ms
 expansion begins        < 250 ms
 ```
 
-Ten expansion/collapse cycles must not show unbounded heap growth.
+Ten expansion/collapse cycles must not show unbounded heap growth. See the [paired renderer and query measurements](evidence/graph-ui-performance-2026-12-16.md).
 
 ## Packaging And Release
 

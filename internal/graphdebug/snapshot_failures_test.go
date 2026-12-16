@@ -52,7 +52,7 @@ func (snapshotFaultConn) QueryContext(_ context.Context, query string, _ []drive
 	if strings.HasPrefix(query, "SELECT COUNT(*) FROM sqlite_master") {
 		return &snapshotFaultRows{mode: "chunk-tables"}, nil
 	}
-	if strings.HasPrefix(query, "SELECT pair.source_id") || strings.HasPrefix(query, "SELECT concept_id,embedding_blob") {
+	if strings.Contains(query, "SELECT pair.source_id") || strings.HasPrefix(query, "SELECT concept_id,embedding_blob") {
 		return &snapshotFaultRows{mode: "semantic-" + mode}, nil
 	}
 	if strings.HasPrefix(query, "SELECT c.id,c.path,c.title,c.type,c.tags_json,snippet") {

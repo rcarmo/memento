@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"sort"
+	"strings"
 )
 
 type Diagnostic struct {
@@ -22,13 +23,7 @@ type Diagnostic struct {
 func diagnostic(rule, severity string, ids []string, message string, measured, threshold map[string]any, derived bool) Diagnostic {
 	ids = append([]string{}, ids...)
 	sort.Strings(ids)
-	input := rule + "\x00"
-	for i, id := range ids {
-		if i > 0 {
-			input += "\x00"
-		}
-		input += id
-	}
+	input := rule + "\x00" + strings.Join(ids, "\x00")
 	sum := sha256.Sum256([]byte(input))
 	return Diagnostic{ID: "diagnostic:" + rule + ":" + hex.EncodeToString(sum[:8]), Rule: rule, Severity: severity, ConceptIDs: ids, Message: message, Measured: measured, Threshold: threshold, Derived: derived}
 }
@@ -61,20 +56,20 @@ func DiagnoseFoundation(nodes []Node, edges []Edge, revisions Revisions) []Diagn
 	sort.Slice(nodes, func(i, j int) bool { return nodes[i].ID < nodes[j].ID })
 	namespaces := map[string]bool{}
 	links := map[string]bool{}
-	byID := map[string]Node{}
+	byID := make(map[string]string, len(nodes))
 	degrees := []int{}
 	for _, node := range nodes {
 		namespaces[node.Namespace] = true
-		byID[node.ID] = node
+		byID[node.ID] = node.Namespace
 		degrees = append(degrees, node.ExplicitInDegree+node.ExplicitOutDegree)
 	}
 	for _, edge := range edges {
 		if edge.Target != nil {
 			source, sok := byID[edge.Source]
 			target, tok := byID[*edge.Target]
-			if sok && tok && source.Namespace != target.Namespace {
-				links[source.Namespace+"\x00"+target.Namespace] = true
-				links[target.Namespace+"\x00"+source.Namespace] = true
+			if sok && tok && source != target {
+				links[source+"\x00"+target] = true
+				links[target+"\x00"+source] = true
 			}
 		}
 	}

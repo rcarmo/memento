@@ -9,6 +9,25 @@ import (
 func externalLink(target string) bool {
 	return repository.IsExternalLink(strings.TrimSpace(target))
 }
+func nodeIDs(nodes []Node) []string {
+	ids := make([]string, len(nodes))
+	for i := range nodes {
+		ids[i] = nodes[i].ID
+	}
+	return ids
+}
+
+// Keep a requested, authorised centre even when it lies beyond the sorted
+// scope cap. Return its index so detail and diagnostics share scoped degrees.
+func includeCenter(nodes []Node, center Node) ([]Node, int) {
+	for i := range nodes {
+		if nodes[i].ID == center.ID {
+			return nodes, i
+		}
+	}
+	return append(nodes, center), len(nodes)
+}
+
 func ScopedNodes(nodes []Node, edges []Edge) []Node {
 	inbound, outbound, broken := map[string]int{}, map[string]int{}, map[string]int{}
 	for _, edge := range edges {

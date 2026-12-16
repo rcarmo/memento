@@ -7,9 +7,9 @@ func OverlayEdges(nodes []Node, revision string, limit int) []Edge {
 		return []Edge{}
 	}
 	kinds := []string{"shared_tag", "shared_namespace", "shared_type", "shared_provenance"}
-	groups := map[string]map[string][]Node{}
+	groups := map[string]map[string][]string{}
 	for _, kind := range kinds {
-		groups[kind] = map[string][]Node{}
+		groups[kind] = map[string][]string{}
 	}
 	ordered := append([]Node{}, nodes...)
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].ID < ordered[j].ID })
@@ -17,16 +17,16 @@ func OverlayEdges(nodes []Node, revision string, limit int) []Edge {
 		seen := map[string]bool{}
 		for _, tag := range node.Tags {
 			if !seen[tag] {
-				groups["shared_tag"][tag] = append(groups["shared_tag"][tag], node)
+				groups["shared_tag"][tag] = append(groups["shared_tag"][tag], node.ID)
 				seen[tag] = true
 			}
 		}
-		groups["shared_namespace"][node.Namespace] = append(groups["shared_namespace"][node.Namespace], node)
-		groups["shared_type"][node.Type] = append(groups["shared_type"][node.Type], node)
+		groups["shared_namespace"][node.Namespace] = append(groups["shared_namespace"][node.Namespace], node.ID)
+		groups["shared_type"][node.Type] = append(groups["shared_type"][node.Type], node.ID)
 		seen = map[string]bool{}
 		for _, key := range node.ProvenanceKeys {
 			if !seen[key] {
-				groups["shared_provenance"][key] = append(groups["shared_provenance"][key], node)
+				groups["shared_provenance"][key] = append(groups["shared_provenance"][key], node.ID)
 				seen[key] = true
 			}
 		}
@@ -38,13 +38,13 @@ func OverlayEdges(nodes []Node, revision string, limit int) []Edge {
 			keys = append(keys, key)
 		}
 		sort.Strings(keys)
-		stream := []Edge{}
+		stream := make([]Edge, 0, min(len(nodes), limit))
 		seen := map[string]bool{}
 		for _, key := range keys {
 			members := groups[kind][key]
 			for i := 0; i+1 < len(members); i++ {
 				left, right := members[i], members[i+1]
-				pair := left.ID + "\x00" + right.ID
+				pair := left + "\x00" + right
 				if seen[pair] {
 					continue
 				}
@@ -53,13 +53,13 @@ func OverlayEdges(nodes []Node, revision string, limit int) []Edge {
 				if kind == "shared_provenance" {
 					raw = kind
 				}
-				target := right.ID
-				stream = append(stream, Edge{ID: kind + ":" + left.ID + ":" + right.ID, Source: left.ID, Target: &target, RawTarget: raw, Kind: kind, Canonical: false, Resolution: "derived", FirstSeenRevision: revision, LastCheckedRevision: revision})
+				target := right
+				stream = append(stream, Edge{ID: kind + ":" + left + ":" + right, Source: left, Target: &target, RawTarget: raw, Kind: kind, Canonical: false, Resolution: "derived", FirstSeenRevision: revision, LastCheckedRevision: revision})
 			}
 		}
 		streams = append(streams, stream)
 	}
-	result := []Edge{}
+	result := make([]Edge, 0, min(limit, len(nodes)*len(kinds)))
 	indexes := make([]int, len(streams))
 	for len(result) < limit {
 		remaining := false

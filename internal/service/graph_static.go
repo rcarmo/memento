@@ -14,7 +14,7 @@ var graphStatic embed.FS
 
 var graphStaticTypes = map[string]string{".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml"}
 
-func graphStaticResponse(relative, prefix string) *umcp.HTTPResponse {
+func (h GraphHTTP) staticResponse(relative string) *umcp.HTTPResponse {
 	if relative == "" || strings.HasPrefix(relative, "/") {
 		return graphNotFound()
 	}
@@ -29,7 +29,9 @@ func graphStaticResponse(relative, prefix string) *umcp.HTTPResponse {
 		return graphNotFound()
 	}
 	if relative == "index.html" {
-		body = []byte(strings.ReplaceAll(string(body), "__GRAPH_PREFIX__", prefix))
+		body = []byte(strings.ReplaceAll(string(body), "__GRAPH_PREFIX__", h.Config.RoutePrefix))
+		h.navigation.graphPrefix = h.Config.RoutePrefix
+		body = h.navigation.page(body, "graph")
 	}
 	mime := graphStaticTypes[strings.ToLower(path.Ext(relative))]
 	if mime == "" {

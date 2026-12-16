@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"github.com/rcarmo/memento/internal/derived"
 	"math"
 	"os"
@@ -249,7 +250,7 @@ func TestSemanticEdgesItemRelative(t *testing.T) {
 	}
 }
 
-func seedGraphChunks(t *testing.T, db *sql.DB) {
+func seedGraphChunks(t testing.TB, db *sql.DB) {
 	t.Helper()
 	_, _ = db.Exec("ALTER TABLE concept_embeddings ADD COLUMN dimensions INTEGER NOT NULL DEFAULT 2")
 	_, _ = db.Exec("CREATE TABLE IF NOT EXISTS concepts(id TEXT PRIMARY KEY,path TEXT)")
@@ -458,5 +459,42 @@ func TestCachedNonFiniteScoreExcluded(t *testing.T) {
 	edges, err := s.SemanticEdges(t.Context(), []Node{{ID: alphaNodeID}, {ID: betaNodeID}}, Revisions{}, SemanticConfig{NodeLimit: 10, Neighbours: 1, EdgeLimit: 10}, 10)
 	if err != nil || len(edges) != 0 {
 		t.Fatal(edges, err)
+	}
+}
+
+func TestPersistedSemanticScopeAndThreshold(t *testing.T) {
+	s, n, o := semanticSnapshot(t, 6, false, true)
+	db, err := sql.Open("sqlite", s.DerivedDBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// Remove the strongest hidden node before choosing each endpoint's best
+	// neighbour. Compare unrounded scores, even when both display as 0.750000.
+	if _, err = db.Exec(`UPDATE semantic_graph_pairs SET similarity=CASE WHEN source_id=? THEN 1 WHEN target_id=? THEN ? ELSE .75 END`, n[0].ID, n[4].ID, math.Nextafter(.75, 0)); err != nil {
+		t.Fatal(err)
+	}
+	cfg := o.Semantic
+	cfg.Neighbours = 1
+	visible := []Node{n[4], n[3], n[2], n[1]}
+	got, err := s.SemanticEdges(t.Context(), visible, Revisions{Repository: "main"}, cfg, 10)
+	if err != nil || len(got) != 2 {
+		t.Fatal(got, err)
+	}
+	for i, edge := range got {
+		if edge.Source != n[1].ID || *edge.Target != n[i+2].ID || *edge.Similarity != .75 || *edge.ModelID != "model" || *edge.EmbeddingRevision != "rev-2" {
+			t.Fatal(edge)
+		}
+	}
+	if _, err = db.Exec("UPDATE semantic_graph_pairs SET similarity=NULL WHERE source_id=?", n[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.SemanticEdges(t.Context(), visible, Revisions{}, cfg, 10); err == nil {
+		t.Fatal("missing cached score")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err = s.SemanticEdges(ctx, visible, Revisions{}, cfg, 10); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }

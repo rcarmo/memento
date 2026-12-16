@@ -1,6 +1,8 @@
 const prefix = document.documentElement.dataset.graphPrefix || "/graph";
 
-let simulatedPrincipal = "";
+// Apply the requested simulation before any snapshot request. The server
+// resolves the name on each request; an unknown name must never mean "all".
+let simulatedPrincipal = new URLSearchParams(location.search).get("as")?.trim() || "";
 let includeTrash = false;
 
 function buildHeaders(headers = {}) {
@@ -47,6 +49,7 @@ async function download(path, payload) {
 }
 
 export const graphApi = {
+  initialPrincipal: simulatedPrincipal,
   setIncludeTrash(value) { includeTrash = Boolean(value); },
   status: () => request("/status"),
   principals: () => request("/principals"),

@@ -6,6 +6,24 @@ A proposal stores proposed changes for curator review. Git changes only when an 
 
 Operation names below are `memory_execute` operations. Use the corresponding direct `memory_*` tool only when the connected catalog exposes it. `memory_status`, `memory_help` and `memory://catalog` describe the deployment. Proposing requires the `proposer` role and write access to the affected paths. Proposal get/list and staged-asset inspection also require `proposer`. Review, subset revision and apply require `curator` plus read/write access to every affected path. The original proposer can also rebase their own clean proposal in place under the same namespace checks. Give a working curator profile `reader`, `proposer` and `curator` roles with the intended namespace grants.
 
+## Use the editor and review queue
+
+Open `/editor` to edit a Markdown body or `/editor/proposals` to review changes. Use HTTPS or a trusted loopback connection and sign in with your own bearer credential. A simulated graph identity grants no access. Each tab keeps its credential in memory. **Lock** clears the file, draft and queue from that tab. It cannot cancel an operation the server has already accepted.
+
+Use the top bar to switch between **Editor** and **Proposals**. Back and Forward work too. Your draft, reason for the change and unsent review comment stay in the tab. Opening **Graph** or **Admin** in the same tab ends the editor session. Open them in a separate tab if you need to keep a draft. A dimmed section is unavailable on this instance.
+
+The editor needs `reader`. Enter a directory ending in `/` or a full `.md` path. **YAML** shows the saved front matter, which is read-only. With `proposer` and write access, you can audit the saved file, review the diff and submit a proposal. CodeMirror runs locally. The editor sends the body to Memento for the diff and submission. It does not autosave.
+
+**Pending** lists submitted and approved proposals. Choose **All unresolved** to include requests for changes, conflicts and proposals that need a rebase. The search box filters loaded entries only. Use **Load older proposals** to search further back. The queue checks write access to every affected path. Authors see their own entries. Curators can also see other authors' entries within their grants.
+
+Select a proposal to inspect the diff against the current files, stored changes, asset manifests and the last 50 events. The proposal ID links to `/editor/proposals#id=<id>` and opens in a separate tab. On a phone, use **Queue** to return to the list.
+
+* A curator can **Request changes** or **Reject** with a comment. For a single Markdown body edit on the current revision, **Edit as new draft** copies the proposed text and cites the original ID in the reason. Review the diff and submit the correction under a new ID. The original keeps its history.
+* **Approve** records a decision. **Apply to Git** publishes the approved changes after a separate confirmation. If another reviewer or a Git commit intervenes, use **Refresh details** and check the new diff before deciding again.
+* **Rebase for review**, when available, updates a clean proposal to the current revision and clears the previous approval. For conflicting paths, start with **Open file** and reconcile the edits against the saved text. The editor cannot refile a batch or change metadata.
+
+If a review, rebase or publication response is lost, **Retry same request** reuses the operation key. If submission itself is uncertain, check the queue before submitting again. Each submission creates a separate proposal.
+
 ## Submit and review
 
 Search and read the current concepts before preparing changes. `propose` creates a new record directly in `submitted` state. It has no separate submit step. Save the returned `proposal_id`, then inspect its diff, target paths, base revision and any asset manifest before requesting review.

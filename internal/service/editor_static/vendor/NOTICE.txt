@@ -1,0 +1,7 @@
+CodeMirror 5.65.21 (MIT, see CodeMirror-LICENSE.txt)
+https://registry.npmjs.org/codemirror/-/codemirror-5.65.21.tgz
+sha512-6teYk0bA0nR3QP0ihGMoxuKzpl5W80FpnHpBJpgy66NK3cZv5b/d/HY8PnRvfSsCG1MTfr92u2WUl+wT0E40mQ==
+
+From the unpacked npm package, using Terser 5.19.2:
+  terser lib/codemirror.js mode/meta.js mode/{xml,markdown,yaml,diff,javascript,go,python,shell,sql}/*.js addon/edit/continuelist.js addon/runmode/runmode.js -c -m
+Prepend the licence notice in codemirror.js. Copy lib/codemirror.css without trailing whitespace.

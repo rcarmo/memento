@@ -22,8 +22,9 @@ func median(values []int64) float64 {
 // structural/lifecycle foundation, then reapplies the canonical final order.
 func DiagnoseGraph(nodes []Node, edges []Edge, revisions Revisions, contentHashes map[string]string) []Diagnostic {
 	out := DiagnoseFoundation(nodes, edges, revisions)
-	byNamespace := map[string][]Node{}
-	for _, node := range nodes {
+	byNamespace := map[string][]*Node{}
+	for i := range nodes {
+		node := &nodes[i]
 		byNamespace[node.Namespace] = append(byNamespace[node.Namespace], node)
 	}
 	namespaces := make([]string, 0, len(byNamespace))
@@ -81,36 +82,35 @@ func DiagnoseGraph(nodes []Node, edges []Edge, revisions Revisions, contentHashe
 			}
 		}
 	}
-	byID := map[string]Node{}
-	neighbours := map[string][]string{}
-	for _, node := range nodes {
-		byID[node.ID] = node
+	type degree struct{ total, external int }
+	byID := make(map[string]int, len(nodes))
+	counts := make([]degree, len(nodes))
+	for i := range nodes {
+		byID[nodes[i].ID] = i
 	}
 	for _, edge := range edges {
 		if edge.Target == nil {
 			continue
 		}
-		_, sourceOK := byID[edge.Source]
-		_, targetOK := byID[*edge.Target]
+		a, sourceOK := byID[edge.Source]
+		b, targetOK := byID[*edge.Target]
 		if sourceOK && targetOK {
-			neighbours[edge.Source] = append(neighbours[edge.Source], *edge.Target)
-			neighbours[*edge.Target] = append(neighbours[*edge.Target], edge.Source)
-		}
-	}
-	for _, node := range nodes {
-		linked := neighbours[node.ID]
-		if len(linked) < 3 {
-			continue
-		}
-		other := 0
-		for _, id := range linked {
-			if byID[id].Namespace != node.Namespace {
-				other++
+			counts[a].total++
+			counts[b].total++
+			if nodes[a].Namespace != nodes[b].Namespace {
+				counts[a].external++
+				counts[b].external++
 			}
 		}
-		ratio := float64(other) / float64(len(linked))
+	}
+	for i, node := range nodes {
+		d := counts[i]
+		if d.total < 3 {
+			continue
+		}
+		ratio := float64(d.external) / float64(d.total)
 		if ratio >= .8 {
-			out = append(out, diagnostic("namespace_outlier", "info", []string{node.ID}, "Most explicit neighbours are outside the memory namespace.", map[string]any{"external_neighbour_fraction": ratio, "explicit_neighbours": len(linked)}, map[string]any{"threshold": .8}, false))
+			out = append(out, diagnostic("namespace_outlier", "info", []string{node.ID}, "Most explicit neighbours are outside the memory namespace.", map[string]any{"external_neighbour_fraction": ratio, "explicit_neighbours": d.total}, map[string]any{"threshold": .8}, false))
 		}
 	}
 	groups := map[string][]string{}

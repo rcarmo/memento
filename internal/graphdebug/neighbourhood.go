@@ -2,8 +2,9 @@ package graphdebug
 
 import (
 	"context"
-	"github.com/rcarmo/memento/internal/access"
 	"sort"
+
+	"github.com/rcarmo/memento/internal/access"
 )
 
 type Neighbourhood struct {
@@ -46,20 +47,8 @@ func (s *SnapshotService) Neighbourhood(ctx context.Context, conceptID string, p
 	if scopeTruncated {
 		visible = visible[:o.SemanticNodeLimit]
 	}
-	foundCenter := false
-	for _, node := range visible {
-		if node.ID == conceptID {
-			foundCenter = true
-		}
-	}
-	if !foundCenter {
-		visible = append(visible, center[0])
-	}
-	visibleIDs := make([]string, len(visible))
-	for i, node := range visible {
-		visibleIDs[i] = node.ID
-	}
-	explicit, err := s.completeExplicitEdges(ctx, visibleIDs, nil, nil, policy)
+	visible, _ = includeCenter(visible, center[0])
+	explicit, err := s.completeExplicitEdges(ctx, nodeIDs(visible), nil, nil, policy)
 	if err != nil {
 		return empty, err
 	}
@@ -68,48 +57,51 @@ func (s *SnapshotService) Neighbourhood(ctx context.Context, conceptID string, p
 		return empty, err
 	}
 	neighbors := map[string]bool{conceptID: true}
-	for _, edge := range append(append([]Edge{}, explicit...), semantic...) {
-		if edge.Target == nil {
-			continue
-		}
-		if edge.Source == conceptID {
-			neighbors[*edge.Target] = true
-		}
-		if *edge.Target == conceptID {
-			neighbors[edge.Source] = true
-		}
-	}
-	ids := make([]string, 0, len(neighbors))
-	for id := range neighbors {
-		if id != conceptID {
-			ids = append(ids, id)
+	for _, layer := range [][]Edge{explicit, semantic} {
+		for _, edge := range layer {
+			if edge.Target == nil {
+				continue
+			}
+			if edge.Source == conceptID {
+				neighbors[*edge.Target] = true
+			}
+			if *edge.Target == conceptID {
+				neighbors[edge.Source] = true
+			}
 		}
 	}
-	sort.Strings(ids)
-	ids = append([]string{conceptID}, ids...)
-	nodeTruncated := len(ids) > o.ExpansionNodeLimit
+	// The expansion is a subset of the authorised snapshot. Never reload its
+	// files and proposals or recompute degrees on the smaller display page.
+	visible = ScopedNodes(visible, explicit)
+	nodeTruncated := len(neighbors) > o.ExpansionNodeLimit
+	nodes := make([]Node, 0, len(neighbors))
+	for i := range visible {
+		if neighbors[visible[i].ID] {
+			nodes = append(nodes, visible[i])
+		}
+	}
+	sort.Slice(nodes, func(i, j int) bool { return nodes[i].ID < nodes[j].ID })
 	if nodeTruncated {
-		ids = ids[:o.ExpansionNodeLimit]
+		// Reserve one slot for the centre, then return the page in ID order.
+		for i, node := range nodes {
+			if node.ID == conceptID && i >= o.ExpansionNodeLimit && o.ExpansionNodeLimit > 0 {
+				nodes[o.ExpansionNodeLimit-1] = node
+			}
+		}
+		nodes = nodes[:o.ExpansionNodeLimit]
 	}
-	nodes, err := s.Nodes(ctx, ids, o.ExpansionNodeLimit, policy, o.IncludeTrash)
-	if err != nil {
-		return empty, err
-	}
-	included := make([]string, len(nodes))
-	include := map[string]bool{}
-	for i, node := range nodes {
-		included[i] = node.ID
+	include := make(map[string]bool, len(nodes))
+	for _, node := range nodes {
 		include[node.ID] = true
 	}
 	scopedExplicit := filterExplicitEdges(explicit, include)
 	displayExplicit, edgeTruncated := truncateExplicitEdges(scopedExplicit, o.EdgeLimit)
-	edges := append([]Edge{}, displayExplicit...)
+	edges := displayExplicit
 	for _, edge := range semantic {
 		if edge.Target != nil && include[edge.Source] && include[*edge.Target] {
 			edges = append(edges, edge)
 		}
 	}
-	nodes = ScopedNodes(nodes, explicit)
 	diagnostics, err := s.scopedDiagnostics(ctx, visible, explicit, revisions, nodes)
 	if err != nil {
 		return empty, err

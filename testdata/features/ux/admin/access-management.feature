@@ -69,3 +69,11 @@ Feature: ux/admin access manager
       When the requested roles or namespace prefixes change
       Then the page previews the resulting readable and writable scope
       And the page calls out administrator-level access before creation
+
+  @ux-admin-010
+  Scenario: Namespace grants are versioned and credential replacement preserves disabled access
+    Given a signed-in administrator and a principal with a scratch namespace
+    When another session changes access before the administrator saves grants
+    Then the stale edit is rejected and the current grants can be reloaded
+    And a scoped graph opens with the selected principal on the first request
+    And a revoked principal must be enabled explicitly after issuing a replacement

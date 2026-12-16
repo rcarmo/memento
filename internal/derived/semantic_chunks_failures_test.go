@@ -7,7 +7,9 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rcarmo/memento/internal/access"
@@ -257,23 +259,23 @@ func TestChunkSearchBeyondCandidatePrefix(t *testing.T) {
 		t.Fatal(page, err)
 	}
 }
+
 func TestIndexLockCancellation(t *testing.T) {
-	index, _, _ := chunkFixture(t)
-	index.mu.Lock()
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { _, err := index.PendingEmbeddingPaths(ctx, 1); done <- err }()
-	time.Sleep(5 * time.Millisecond)
-	cancel()
-	select {
-	case err := <-done:
-		if err != context.Canceled {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		mu.Lock()
+		defer mu.Unlock()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() { done <- lockIndex(ctx, &mu) }()
+		// Wait until the goroutine is blocked in its select without advancing time.
+		synctest.Wait()
+		cancel()
+		if err := <-done; err != context.Canceled {
 			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("lock cancellation")
-	}
-	index.mu.Unlock()
+	})
 }
 
 func TestChunkSearchInferenceAndConnectFailure(t *testing.T) {

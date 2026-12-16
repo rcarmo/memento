@@ -192,46 +192,33 @@ func (s *SnapshotService) Detail(ctx context.Context, id string, policy *access.
 	if scopeTruncated {
 		visible = visible[:scope.NodeLimit]
 	}
-	foundCenter := false
-	for _, node := range visible {
-		if node.ID == id {
-			foundCenter = true
-		}
-	}
-	if !foundCenter {
-		visible = append(visible, nodes[0])
-	}
-	ids := make([]string, len(visible))
-	for i, node := range visible {
-		ids[i] = node.ID
-	}
-	explicit, err := s.completeExplicitEdges(ctx, ids, nil, nil, policy)
+	visible, index := includeCenter(visible, nodes[0])
+	explicit, err := s.completeExplicitEdges(ctx, nodeIDs(visible), nil, nil, policy)
 	if err != nil {
 		return empty, err
 	}
 	outbound := []Edge{}
 	inbound := []Edge{}
-	for _, edge := range explicit {
-		if edge.Source == id && len(outbound) < edgeLimit {
-			outbound = append(outbound, edge)
-		}
-		if edge.Target != nil && *edge.Target == id && len(inbound) < edgeLimit {
-			inbound = append(inbound, edge)
-		}
-	}
-	center := ScopedNodes(nodes, explicit)[0]
-	proposals, err := s.Proposals(ctx, center.Path, policy, summaryLimit)
-	if err != nil {
-		return empty, err
-	}
 	totalIn, totalOut := 0, 0
 	for _, edge := range explicit {
 		if edge.Source == id {
 			totalOut++
+			if len(outbound) < edgeLimit {
+				outbound = append(outbound, edge)
+			}
 		}
 		if edge.Target != nil && *edge.Target == id {
 			totalIn++
+			if len(inbound) < edgeLimit {
+				inbound = append(inbound, edge)
+			}
 		}
+	}
+	visible = ScopedNodes(visible, explicit)
+	center := visible[index]
+	proposals, err := s.Proposals(ctx, center.Path, policy, summaryLimit)
+	if err != nil {
+		return empty, err
 	}
 	diagnostics, err := s.scopedDiagnostics(ctx, visible, explicit, revisions, []Node{center})
 	if err != nil {

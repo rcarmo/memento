@@ -72,14 +72,12 @@ func truncateExplicitEdges(edges []Edge, limit int) ([]Edge, bool) {
 	if limit <= 0 {
 		return []Edge{}, len(edges) > 0
 	}
-	if len(edges) > limit {
-		return append([]Edge{}, edges[:limit]...), true
-	}
-	return append([]Edge{}, edges...), false
+	n := min(len(edges), limit)
+	return edges[:n:n], len(edges) > n
 }
 
 func filterExplicitEdges(edges []Edge, include map[string]bool) []Edge {
-	result := make([]Edge, 0, len(edges))
+	result := make([]Edge, 0, min(len(edges), len(include)))
 	for _, edge := range edges {
 		if !include[edge.Source] {
 			continue
@@ -98,98 +96,74 @@ func (s *SnapshotService) Overview(ctx context.Context, policy *access.Effective
 	if err != nil {
 		return empty, err
 	}
-	nodes, err := s.Nodes(ctx, nil, options.DirectNodeLimit+1, policy, options.IncludeTrash)
+	maximum := options.RefreshMaxPaths
+	if maximum <= 0 {
+		maximum = 2000
+	}
+	// If the direct limit is exceeded we need the aggregate scope instead.
+	// Read one sorted prefix, with one extra row to detect truncation.
+	nodes, err := s.Nodes(ctx, nil, max(maximum, options.DirectNodeLimit)+1, policy, options.IncludeTrash)
 	if err != nil {
 		return empty, err
 	}
-	nodeTruncated := len(nodes) > options.DirectNodeLimit
-	truncated := nodeTruncated
-	if nodeTruncated {
-		nodes = nodes[:options.DirectNodeLimit]
+	aggregate := len(nodes) > options.DirectNodeLimit
+	truncated := aggregate
+	if aggregate && len(nodes) > maximum {
+		nodes = nodes[:maximum]
 	}
-	ids := make([]string, len(nodes))
-	for i, node := range nodes {
-		ids[i] = node.ID
-	}
+	ids := nodeIDs(nodes)
 	explicit, err := s.completeExplicitEdges(ctx, ids, nil, nil, policy)
 	if err != nil {
 		return empty, err
 	}
 	nodes = ScopedNodes(nodes, explicit)
+	if !aggregate && sparseOverview(nodes, explicit) {
+		aggregate = true
+		// A smaller refresh cap only applies once sparsity has been decided in
+		// the full direct view. Recompute degrees within that smaller universe.
+		if len(nodes) > maximum {
+			truncated = true
+			ids = ids[:maximum]
+			include := make(map[string]bool, maximum)
+			for _, id := range ids {
+				include[id] = true
+			}
+			explicit = filterExplicitEdges(explicit, include)
+			nodes = ScopedNodes(nodes[:maximum], explicit)
+		}
+	}
 	hashes, err := s.ContentHashes(ctx, ids)
 	if err != nil {
 		return empty, err
 	}
 	diagnostics := DiagnoseGraph(nodes, explicit, revisions, hashes)
-	nodes = ApplyDiagnosticIDs(nodes, diagnostics)
-	displayExplicit, edgeTruncated := truncateExplicitEdges(explicit, options.EdgeLimit)
+	display, edgeTruncated := truncateExplicitEdges(explicit, options.EdgeLimit)
 	truncated = truncated || edgeTruncated
-	semantic := []Edge{}
-	if options.Semantic.NodeLimit > 0 {
-		semantic, err = s.SemanticEdges(ctx, nodes, revisions, options.Semantic, options.EdgeLimit-len(displayExplicit))
-		if err != nil {
-			return empty, err
-		}
+	budget := options.EdgeLimit - len(display)
+	semantic, err := s.SemanticEdges(ctx, nodes, revisions, options.Semantic, budget)
+	if err != nil {
+		return empty, err
 	}
-	overlays := OverlayEdges(nodes, revisions.Repository, options.EdgeLimit-len(displayExplicit)-len(semantic))
-	allEdges := append(append(append([]Edge{}, displayExplicit...), semantic...), overlays...)
-	metricNodes, metricEdges := nodes, explicit
-	var layout *Layout
-	if nodeTruncated || sparseOverview(nodes, explicit) {
-		maximum := options.RefreshMaxPaths
-		if maximum <= 0 {
-			maximum = 2000
-		}
-		allNodes, loadErr := s.Nodes(ctx, nil, maximum+1, policy, options.IncludeTrash)
-		if loadErr != nil {
-			return empty, loadErr
-		}
-		if len(allNodes) > maximum {
-			allNodes = allNodes[:maximum]
-			truncated = true
-		}
-		allIDs := make([]string, len(allNodes))
-		for i, node := range allNodes {
-			allIDs[i] = node.ID
-		}
-		allExplicit, loadErr := s.completeExplicitEdges(ctx, allIDs, nil, nil, policy)
-		if loadErr != nil {
-			return empty, loadErr
-		}
-		allNodes = ScopedNodes(allNodes, allExplicit)
-		displayAllExplicit, allEdgeTruncated := truncateExplicitEdges(allExplicit, options.EdgeLimit)
-		truncated = truncated || allEdgeTruncated
-		allSemantic := []Edge{}
-		if options.Semantic.NodeLimit > 0 {
-			allSemantic, loadErr = s.SemanticEdges(ctx, allNodes, revisions, options.Semantic, options.EdgeLimit-len(displayAllExplicit))
-			if loadErr != nil {
-				return empty, loadErr
-			}
-		}
-		layoutEdges := append(append([]Edge{}, allExplicit...), allSemantic...)
-		layoutEdges = append(layoutEdges, OverlayEdges(allNodes, revisions.Repository, options.EdgeLimit-len(displayAllExplicit)-len(allSemantic))...)
-		allHashes, loadErr := s.ContentHashes(ctx, allIDs)
-		if loadErr != nil {
-			return empty, loadErr
-		}
-		diagnostics = DiagnoseGraph(allNodes, allExplicit, revisions, allHashes)
-		clusterLimit := options.ClusterLimit
-		if clusterLimit <= 0 {
-			clusterLimit = 500
-		}
-		value := AggregateLayout(allNodes, layoutEdges, revisions.Repository, clusterLimit)
-		layout = &value
-		metricNodes, metricEdges = allNodes, allExplicit
+	overlays := OverlayEdges(nodes, revisions.Repository, budget-len(semantic))
+	if aggregate {
+		// Clustering and metrics use all links, not just the display budget.
+		display = explicit
+	} else {
+		nodes = ApplyDiagnosticIDs(nodes, diagnostics)
 	}
-	metrics := Metrics{MemoryCount: len(metricNodes), ExplicitEdges: len(metricEdges)}
-	for _, node := range metricNodes {
+	allEdges := make([]Edge, 0, len(display)+len(semantic)+len(overlays))
+	allEdges = append(allEdges, display...)
+	allEdges = append(allEdges, semantic...)
+	allEdges = append(allEdges, overlays...)
+	metrics := Metrics{MemoryCount: len(nodes), ExplicitEdges: len(explicit)}
+	for _, node := range nodes {
 		metrics.MarkdownBytes += node.MarkdownBytes
 		metrics.AssetBytes += node.AssetBytes
 		if node.Orphan {
 			metrics.OrphanCount++
 		}
 	}
-	for _, edge := range metricEdges {
+	for _, edge := range explicit {
 		if edge.Kind != "explicit" || externalLink(edge.RawTarget) || edge.Resolution == "asset" {
 			continue
 		}
@@ -198,7 +172,12 @@ func (s *SnapshotService) Overview(ctx context.Context, policy *access.Effective
 		}
 	}
 	result := Overview{SchemaVersion: 1, Mode: "direct", Revisions: revisions, Metrics: metrics, Nodes: nodes, Edges: allEdges, Clusters: []AggregateNode{}, ClusterEdges: []AggregateEdge{}, Memberships: []CountPair{}, LayoutSeed: revisions.Repository, LayoutVersion: "v1", Diagnostics: diagnostics, Truncated: truncated}
-	if layout != nil {
+	if aggregate {
+		clusterLimit := options.ClusterLimit
+		if clusterLimit <= 0 {
+			clusterLimit = 500
+		}
+		layout := AggregateLayout(nodes, allEdges, revisions.Repository, clusterLimit)
 		result.Mode = "aggregated"
 		result.Nodes = []Node{}
 		result.Edges = []Edge{}

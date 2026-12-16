@@ -13,7 +13,7 @@ import (
 )
 
 type managedAccessStoreStub struct {
-	managedAccessStore
+	adminStore
 	authenticate func(context.Context, string) (*access.Principal, error)
 	list         func(context.Context) ([]access.ManagedPrincipal, error)
 	audit        func(context.Context, int) ([]access.AuditEntry, error)
@@ -30,64 +30,64 @@ func (s managedAccessStoreStub) Authenticate(ctx context.Context, token string) 
 	if s.authenticate != nil {
 		return s.authenticate(ctx, token)
 	}
-	return s.managedAccessStore.Authenticate(ctx, token)
+	return s.adminStore.Authenticate(ctx, token)
 }
 func (s managedAccessStoreStub) Policy(ctx context.Context, name string) (*access.NamespacePolicy, error) {
-	return s.managedAccessStore.Policy(ctx, name)
+	return s.adminStore.Policy(ctx, name)
 }
 func (s managedAccessStoreStub) List(ctx context.Context) ([]access.ManagedPrincipal, error) {
 	if s.list != nil {
 		return s.list(ctx)
 	}
-	return s.managedAccessStore.List(ctx)
+	return s.adminStore.List(ctx)
 }
 func (s managedAccessStoreStub) Audit(ctx context.Context, limit int) ([]access.AuditEntry, error) {
 	if s.audit != nil {
 		return s.audit(ctx, limit)
 	}
-	return s.managedAccessStore.Audit(ctx, limit)
+	return s.adminStore.Audit(ctx, limit)
 }
 func (s managedAccessStoreStub) Create(ctx context.Context, actor, name string, roles, reads, writes []string, key *string) (access.ManagedPrincipal, string, error) {
 	if s.create != nil {
 		return s.create(ctx, actor, name, roles, reads, writes, key)
 	}
-	return s.managedAccessStore.Create(ctx, actor, name, roles, reads, writes, key)
+	return s.adminStore.Create(ctx, actor, name, roles, reads, writes, key)
 }
 func (s managedAccessStoreStub) Update(ctx context.Context, actor, name string, roles, reads, writes []string) (access.ManagedPrincipal, error) {
 	if s.update != nil {
 		return s.update(ctx, actor, name, roles, reads, writes)
 	}
-	return s.managedAccessStore.Update(ctx, actor, name, roles, reads, writes)
+	return s.adminStore.Update(ctx, actor, name, roles, reads, writes)
 }
 func (s managedAccessStoreStub) Rename(ctx context.Context, actor, name, newName string) (access.ManagedPrincipal, error) {
 	if s.rename != nil {
 		return s.rename(ctx, actor, name, newName)
 	}
-	return s.managedAccessStore.Rename(ctx, actor, name, newName)
+	return s.adminStore.Rename(ctx, actor, name, newName)
 }
 func (s managedAccessStoreStub) SetEnabled(ctx context.Context, actor, name string, enabled bool) (access.ManagedPrincipal, error) {
 	if s.setEnabled != nil {
 		return s.setEnabled(ctx, actor, name, enabled)
 	}
-	return s.managedAccessStore.SetEnabled(ctx, actor, name, enabled)
+	return s.adminStore.SetEnabled(ctx, actor, name, enabled)
 }
 func (s managedAccessStoreStub) Rotate(ctx context.Context, actor, name string, key *string) (string, error) {
 	if s.rotate != nil {
 		return s.rotate(ctx, actor, name, key)
 	}
-	return s.managedAccessStore.Rotate(ctx, actor, name, key)
+	return s.adminStore.Rotate(ctx, actor, name, key)
 }
 func (s managedAccessStoreStub) Revoke(ctx context.Context, actor, name string) (access.ManagedPrincipal, error) {
 	if s.revoke != nil {
 		return s.revoke(ctx, actor, name)
 	}
-	return s.managedAccessStore.Revoke(ctx, actor, name)
+	return s.adminStore.Revoke(ctx, actor, name)
 }
 func (s managedAccessStoreStub) Delete(ctx context.Context, actor, name string) (access.ManagedPrincipal, error) {
 	if s.delete != nil {
 		return s.delete(ctx, actor, name)
 	}
-	return s.managedAccessStore.Delete(ctx, actor, name)
+	return s.adminStore.Delete(ctx, actor, name)
 }
 
 func TestAdminHelpersAndStaticBranches(t *testing.T) {
@@ -142,18 +142,18 @@ func TestAdminHelpersAndStaticBranches(t *testing.T) {
 	if principal, err := (AdminHTTP{Store: stub}).authenticate(context.Background(), map[string]string{"authorization": "Bearer token"}); err != nil || principal == nil || principal.Name != "root" {
 		t.Fatal(principal, err)
 	}
-	if response := adminStaticResponse(""); response.Status != 404 || !reflect.DeepEqual(response.Headers, adminHeaders) {
+	if response := (AdminHTTP{}).staticResponse(""); response.Status != 404 || !reflect.DeepEqual(response.Headers, adminHeaders) {
 		t.Fatal(response)
 	}
 	for _, relative := range []string{"/index.html", "bad", "nested/../index.html", "nested//index.html", "./index.html"} {
-		if response := adminStaticResponse(relative); response.Status != 404 {
+		if response := (AdminHTTP{}).staticResponse(relative); response.Status != 404 {
 			t.Fatal(relative, response)
 		}
 	}
 	old := adminReadFile
 	adminReadFile = func(fs.FS, string) ([]byte, error) { return nil, io.ErrClosedPipe }
 	t.Cleanup(func() { adminReadFile = old })
-	if response := adminStaticResponse("index.html"); response.Status != 404 {
+	if response := (AdminHTTP{}).staticResponse("index.html"); response.Status != 404 {
 		t.Fatal(response)
 	}
 }
@@ -204,33 +204,33 @@ func TestAdminHTTPFailures(t *testing.T) {
 	if err != nil || response.Status != 400 || payload["error"] != "principal name must use lowercase letters, digits, and hyphens" {
 		t.Fatal(response, payload, err)
 	}
-	boomed := AdminHTTP{Store: managedAccessStoreStub{managedAccessStore: store, authenticate: func(context.Context, string) (*access.Principal, error) {
+	boomed := AdminHTTP{Store: managedAccessStoreStub{adminStore: store, authenticate: func(context.Context, string) (*access.Principal, error) {
 		return nil, io.ErrClosedPipe
 	}}}
 	if response, _, err = adminCall(t, boomed, "GET", "/admin/api/principals", adminToken, nil); !errors.Is(err, io.ErrClosedPipe) || response != nil {
 		t.Fatal(response, err)
 	}
-	boomed = AdminHTTP{Store: managedAccessStoreStub{managedAccessStore: store, list: func(context.Context) ([]access.ManagedPrincipal, error) {
+	boomed = AdminHTTP{Store: managedAccessStoreStub{adminStore: store, list: func(context.Context) ([]access.ManagedPrincipal, error) {
 		return nil, adminAccessError("list denied")
 	}}}
 	response, payload, err = adminCall(t, boomed, "GET", "/admin/api/principals", adminToken, nil)
 	if err != nil || response.Status != 400 || payload["error"] != "list denied" {
 		t.Fatal(response, payload, err)
 	}
-	boomed = AdminHTTP{Store: managedAccessStoreStub{managedAccessStore: store, audit: func(context.Context, int) ([]access.AuditEntry, error) {
+	boomed = AdminHTTP{Store: managedAccessStoreStub{adminStore: store, audit: func(context.Context, int) ([]access.AuditEntry, error) {
 		return nil, io.ErrClosedPipe
 	}}}
 	if response, _, err = adminCall(t, boomed, "GET", "/admin/api/activity", adminToken, nil); !errors.Is(err, io.ErrClosedPipe) || response != nil {
 		t.Fatal(response, err)
 	}
-	boomed = AdminHTTP{Store: managedAccessStoreStub{managedAccessStore: store, create: func(context.Context, string, string, []string, []string, []string, *string) (access.ManagedPrincipal, string, error) {
+	boomed = AdminHTTP{Store: managedAccessStoreStub{adminStore: store, create: func(context.Context, string, string, []string, []string, []string, *string) (access.ManagedPrincipal, string, error) {
 		return access.ManagedPrincipal{}, "", adminAccessError("create denied")
 	}}}
 	response, payload, err = adminCall(t, boomed, "POST", "/admin/api/principals", adminToken, map[string]any{"name": "x", "roles": []string{"reader"}, "read_prefixes": []string{"/public/"}, "write_prefixes": []string{}})
 	if err != nil || response.Status != 400 || payload["error"] != "create denied" {
 		t.Fatal(response, payload, err)
 	}
-	boomed = AdminHTTP{Store: managedAccessStoreStub{managedAccessStore: store, update: func(context.Context, string, string, []string, []string, []string) (access.ManagedPrincipal, error) {
+	boomed = AdminHTTP{Store: managedAccessStoreStub{adminStore: store, update: func(context.Context, string, string, []string, []string, []string) (access.ManagedPrincipal, error) {
 		return access.ManagedPrincipal{}, io.ErrClosedPipe
 	}}}
 	if response, _, err = adminCall(t, boomed, "POST", "/admin/api/principals/root/update", adminToken, map[string]any{"roles": []string{"admin"}, "read_prefixes": []string{"/"}, "write_prefixes": []string{"/"}}); !errors.Is(err, io.ErrClosedPipe) || response != nil {
@@ -246,14 +246,14 @@ func TestAdminHTTPFailures(t *testing.T) {
 		t.Fatal("update writes")
 	}
 	for name, boomed := range map[string]AdminHTTP{
-		"disable": {Store: managedAccessStoreStub{managedAccessStore: store, setEnabled: func(context.Context, string, string, bool) (access.ManagedPrincipal, error) {
+		"disable": {Store: managedAccessStoreStub{adminStore: store, setEnabled: func(context.Context, string, string, bool) (access.ManagedPrincipal, error) {
 			return access.ManagedPrincipal{}, io.ErrClosedPipe
 		}}},
-		"rotate": {Store: managedAccessStoreStub{managedAccessStore: store, rotate: func(context.Context, string, string, *string) (string, error) { return "", io.ErrClosedPipe }}},
-		"revoke": {Store: managedAccessStoreStub{managedAccessStore: store, revoke: func(context.Context, string, string) (access.ManagedPrincipal, error) {
+		"rotate": {Store: managedAccessStoreStub{adminStore: store, rotate: func(context.Context, string, string, *string) (string, error) { return "", io.ErrClosedPipe }}},
+		"revoke": {Store: managedAccessStoreStub{adminStore: store, revoke: func(context.Context, string, string) (access.ManagedPrincipal, error) {
 			return access.ManagedPrincipal{}, io.ErrClosedPipe
 		}}},
-		"delete": {Store: managedAccessStoreStub{managedAccessStore: store, delete: func(context.Context, string, string) (access.ManagedPrincipal, error) {
+		"delete": {Store: managedAccessStoreStub{adminStore: store, delete: func(context.Context, string, string) (access.ManagedPrincipal, error) {
 			return access.ManagedPrincipal{}, io.ErrClosedPipe
 		}}},
 	} {

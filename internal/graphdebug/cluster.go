@@ -39,11 +39,7 @@ func (s *SnapshotService) ExpandCluster(ctx context.Context, clusterID string, p
 	if nodeTruncated {
 		nodes = nodes[:o.RefreshMaxPaths]
 	}
-	ids := make([]string, len(nodes))
-	for i, node := range nodes {
-		ids[i] = node.ID
-	}
-	explicit, err := s.completeExplicitEdges(ctx, ids, nil, nil, policy)
+	explicit, err := s.completeExplicitEdges(ctx, nodeIDs(nodes), nil, nil, policy)
 	if err != nil {
 		return empty, err
 	}

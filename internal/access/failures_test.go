@@ -33,7 +33,7 @@ func TestAccessOpeningFailures(t *testing.T) {
 	s, _ := syntheticStore(t)
 	s.db.Close()
 	for _, run := range []func() error{
-		func() error { _, err := s.Authenticate(ctx, "x"); return err }, func() error { _, err := s.Policy(ctx, "x"); return err }, func() error { _, err := s.List(ctx); return err }, func() error { _, err := s.require(ctx, "x"); return err }, func() error { return s.otherAdmin(ctx, "x") }, func() error { _, err := s.Audit(ctx, 1); return err }, func() error { return s.RotateMasterKey(ctx, "a", "b") }, func() error { return s.Bootstrap(ctx, nil, nil) },
+		func() error { _, err := s.Authenticate(ctx, "x"); return err }, func() error { _, err := s.Policy(ctx, "x"); return err }, func() error { _, err := s.List(ctx); return err }, func() error { _, err := s.require(ctx, "x"); return err }, func() error { _, err := s.Audit(ctx, 1); return err }, func() error { return s.RotateMasterKey(ctx, "a", "b") }, func() error { return s.Bootstrap(ctx, nil, nil) },
 	} {
 		if err := run(); err == nil {
 			t.Fatal("closed access store")

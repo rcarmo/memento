@@ -31,7 +31,7 @@ func DefaultGraphExplorerConfig() GraphExplorerConfig {
 }
 func (c GraphExplorerConfig) Validate() error {
 	prefix := strings.TrimSpace(c.RoutePrefix)
-	if !strings.HasPrefix(prefix, "/") || prefix == "/" || strings.HasSuffix(prefix, "/") || strings.ContainsAny(prefix, "?#") {
+	if !strings.HasPrefix(prefix, "/") || prefix == "/" || strings.HasSuffix(prefix, "/") || strings.HasPrefix(prefix, "//") || strings.ContainsAny(prefix, "?#\\\"<>\n\r\t") {
 		return errors.New("graph route_prefix must be an absolute non-root path without a trailing slash")
 	}
 	for _, part := range strings.Split(prefix, "/") {

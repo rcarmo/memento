@@ -71,6 +71,10 @@ func TestMigrateLegacyBlobs(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "a"), []byte(legacyPointer(one)), 0640); err != nil {
 		t.Fatal(err)
 	}
+	// Set the source policy explicitly: the inherited umask may be 0077.
+	if err := os.Chmod(filepath.Join(root, "a"), 0640); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(root, "nested", "b"), []byte(legacyPointer(two)), 0600); err != nil {
 		t.Fatal(err)
 	}

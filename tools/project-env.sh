@@ -9,7 +9,7 @@ _memento_env_main() {
   project_tmp_init "$root" || return
   export PROJECT_TMP_ROOT="$root"
   export MEMENTO_REPO_ROOT="$repo"
-  export GOTOOLCHAIN=${GOTOOLCHAIN:-go1.26.11}
+  export GOTOOLCHAIN=${GOTOOLCHAIN:-go1.26.12}
   # Checkouts get distinct output directories; caches are safely tool-shared.
   export BUILD_ROOT="$root/build/$(printf '%s' "$repo" | cksum | cut -d' ' -f1)"
   if [[ -z ${MEMENTO_RUN_ROOT:-} ]]; then

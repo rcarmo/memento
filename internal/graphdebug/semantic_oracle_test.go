@@ -2,8 +2,24 @@ package graphdebug
 
 import (
 	"math"
+	"reflect"
+	"slices"
 	"sort"
+	"testing"
 )
+
+type scoredTarget struct {
+	score  float64
+	target string
+}
+
+func selectSemanticScores(scores []semanticScore, revisions Revisions, config SemanticConfig, limit int) []Edge {
+	ranking := semanticRanking{}
+	for _, pair := range scores {
+		ranking.add(pair, config)
+	}
+	return ranking.edges(revisions, min(config.EdgeLimit, limit))
+}
 
 // Pure in-memory reference verifies persisted-score ranking matches vector ranking.
 type semanticVector struct {
@@ -107,4 +123,36 @@ func selectSemantic(vectors map[string]semanticVector, revisions Revisions, conf
 		out = append(out, Edge{ID: "semantic:" + item.source + ":" + item.target, Source: item.source, Target: &target, RawTarget: "cosine:" + float4(item.score), Kind: "semantic_similarity", Canonical: false, Resolution: "derived", FirstSeenRevision: revisions.Repository, LastCheckedRevision: revisions.Repository, Similarity: &score, ModelID: &v.model, EmbeddingRevision: &v.revision})
 	}
 	return out
+}
+
+// Unit vectors drawn from a small alphabet deliberately produce many ties.
+// Compare the streaming top-k with the exhaustive, per-source vector sort.
+func FuzzSemanticRanking(f *testing.F) {
+	f.Add([]byte{0, 1, 1, 2, 3, 4, 0, 2}, uint8(1), uint8(0), uint8(10))
+	f.Add([]byte{2, 2, 2, 2, 2}, uint8(2), uint8(1), uint8(7))
+	f.Fuzz(func(t *testing.T, data []byte, k, threshold, limit uint8) {
+		if len(data) < 2 || len(data) > 24 {
+			t.Skip()
+		}
+		alphabet := [][2]float64{{1, 0}, {.8, .6}, {0, 1}, {-1, 0}, {0, -1}, {.6, .8}}
+		vectors := map[string]semanticVector{}
+		var scores []semanticScore
+		for i, v := range data {
+			id := string(rune('a' + i))
+			xy := alphabet[int(v)%len(alphabet)]
+			for other, a := range vectors {
+				scores = append(scores, semanticScore{other, id, a.values[0]*xy[0] + a.values[1]*xy[1], a.model, a.revision})
+			}
+			vectors[id] = semanticVector{xy[:], 1, "m", id, "v1", "p"}
+		}
+		cfg := SemanticConfig{NodeLimit: 24, Neighbours: int(k % 9), MinSimilarity: []float64{-1, 0, .6, .8, 1}[threshold%5], EdgeLimit: 60}
+		want := selectSemantic(vectors, Revisions{}, cfg, int(limit))
+		for range 2 {
+			got := selectSemanticScores(scores, Revisions{}, cfg, int(limit))
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("k=%d threshold=%g limit=%d got %v want %v", cfg.Neighbours, cfg.MinSimilarity, limit, got, want)
+			}
+			slices.Reverse(scores)
+		}
+	})
 }

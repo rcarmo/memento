@@ -1,13 +1,13 @@
 # UX feature inventory
 
-`testdata/features/ux/` records the maintained browser behaviour of the graph debugger and access manager. `testdata/features/ux/scenario-inventory.json` is the machine-checked source for scenario IDs and evidence links. Run `make ux-check` to check those bindings; use [the browser reproduction instructions](../tools/browser/README.md) for the executable local/CI suite. `documented_only` means the behaviour ships today but has no direct browser or Go assertion. `partial` means surrounding assertions exist, but the full rendered behaviour is not checked end to end.
+`testdata/features/ux/` records the maintained browser behaviour of the graph debugger, editor, proposal queue and access manager. `testdata/features/ux/scenario-inventory.json` is the machine-checked source for scenario IDs and evidence links. Run `make ux-check` to check those bindings; use [the browser reproduction instructions](../tools/browser/README.md) for the executable local/CI suite. `documented_only` means the behaviour ships today but has no direct browser or Go assertion. `partial` means surrounding assertions exist, but the full rendered behaviour is not checked end to end.
 
 ## Graph debugger
 
 | ID | Scenario | Status | Browser evidence | Go evidence |
 | --- | --- | --- | --- | --- |
 | `ux-graph-001` | Graph debugger opens with trusted-network warning and core controls | automated | `real Go startup, filtering, metrics, semantics, forces and viewport` | `internal/service/graph_static_test.go:TestGraphStaticAssets`; `internal/service/graph_static_test.go:TestGraphHTTPStatic` |
-| `ux-graph-002` | Search, tag selection and overview reset keep navigation local to the current graph | automated | `real Go inspector, references, search, tag filtering and deselection` | `internal/service/graph_http_test.go:TestGraphHTTPSnapshots`; `internal/graphdebug/detail_test.go:TestDetailFixture`; `internal/graphdebug/neighbourhood_test.go:TestNeighbourhoodFixture` |
+| `ux-graph-002` | Search, tag selection and overview reset keep navigation local to the current graph | automated | `real Go inspector, references, search, tag filtering and deselection`; `local matches, filters, layer provenance, scope and Back` | `internal/service/graph_http_test.go:TestGraphHTTPSnapshots`; `internal/graphdebug/detail_test.go:TestDetailFixture`; `internal/graphdebug/neighbourhood_test.go:TestNeighbourhoodFixture` |
 | `ux-graph-003` | Simulated principals and trash toggles rescope the visible graph and suspend refresh | automated | `real Go visibility and trash filters, refresh disabled in simulation` | `internal/service/graph_http_test.go:TestGraphHTTPSnapshots`; `internal/graphdebug/reporting_limits_test.go:TestClusterIncludeTrashMatchesView` |
 | `ux-graph-004` | Semantic overlays and force controls adjust the current view without discarding filters | automated | `real Go startup, filtering, metrics, semantics, forces and viewport`; `refresh completion preserves semantic and filter settings` | none |
 | `ux-graph-005` | Aggregate clusters can expand into direct members and suppress aggregate-only actions | automated | `aggregated cluster expansion, member navigation and disabled aggregate actions` | `internal/service/graph_http_test.go:TestGraphHTTPSnapshots`; `internal/graphdebug/cluster_test.go:TestClusterExpansionFixture` |
@@ -36,3 +36,11 @@
 | `ux-admin-007` | Activity shows recent access-management events without revealing bearer secrets | automated | `real admin authentication, principal lifecycle, credential secrecy and activity` | `internal/service/admin_http_test.go:TestAdminHTTPHandleCRUDAndActivity` |
 | `ux-admin-008` | Action failures are visible and stale replies from an earlier session are ignored | automated | `admin buttons, errors, rename, rotation, copy, Escape and stale session responses`; `real admin authentication, principal lifecycle, credential secrecy and activity` | `internal/service/admin_http_failures_test.go:TestAdminHTTPFailures` |
 | `ux-admin-009` | Create access preview shows effective read and write scope and admin risk warnings | documented_only | none | none |
+| `ux-admin-010` | Namespace grants are versioned and credential replacement preserves disabled access | automated | `namespace grants, credential replacement and scoped graph links` | `internal/service/admin_namespaces_test.go:TestAdminNamespaces` |
+
+## Navigation, editor and proposals
+
+| ID | Scenario | Status | Browser evidence | Go evidence |
+| --- | --- | --- | --- | --- |
+| `ux-navigation-001` | Section links keep their order and mark the current page | automated | `shared section navigation, history, locked states and narrow layouts`; `real editor permissions, syntax highlighting, proposal review and publication` | `internal/service/navigation_test.go:TestSectionNavigation`; `internal/service/runtime_graph_config_test.go:TestGraphExplorerValidation` |
+| `ux-editor-001` | Writers propose Markdown changes and curators review and apply them separately | automated | `real editor permissions, syntax highlighting, proposal review and publication` | `internal/service/editor_http_test.go:TestEditorHTTP`; `internal/service/editor_http_test.go:TestEditorLiveAccess`; `internal/service/editor_proposals_test.go:TestEditorQueue`; `internal/service/editor_proposals_test.go:TestEditorRebase` |

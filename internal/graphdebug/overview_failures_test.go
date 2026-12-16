@@ -3,6 +3,7 @@ package graphdebug
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -30,7 +31,7 @@ func TestOverviewAggregateSemanticFailure(t *testing.T) {
 	}
 }
 func TestOverviewAggregateFailures(t *testing.T) {
-	for _, failure := range []int{7, 8, 9} {
+	for _, failure := range []int{1, 2, 3, 4, 5, 6} {
 		root, path := nodeDB(t)
 		control := emptyControlDB(t)
 		s := NewSnapshotService(root, path, control)
@@ -43,14 +44,8 @@ func TestOverviewAggregateFailures(t *testing.T) {
 			}
 			return base(ctx, path)
 		}
-		semantic := SemanticConfig{}
-		if failure == 8 {
-			db, _ := sql.Open("sqlite", path)
-			_, _ = db.Exec("UPDATE index_state SET value='main' WHERE key='semantic_embedding_revision'")
-			db.Close()
-			semantic = SemanticConfig{NodeLimit: 10, EdgeLimit: 10, Neighbours: 1}
-		}
-		if _, err := s.Overview(context.Background(), nil, OverviewOptions{DirectNodeLimit: 1, EdgeLimit: 10, Semantic: semantic}); err == nil {
+		semantic := SemanticConfig{NodeLimit: 10, EdgeLimit: 10, Neighbours: 1}
+		if _, err := s.Overview(context.Background(), nil, OverviewOptions{DirectNodeLimit: 1, EdgeLimit: 10, Semantic: semantic}); !errors.Is(err, context.Canceled) {
 			t.Fatal(failure, calls)
 		}
 	}

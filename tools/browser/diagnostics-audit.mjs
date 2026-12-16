@@ -43,10 +43,14 @@ export async function auditDiagnostics(page) {
     await page.waitForFunction(()=>document.querySelector('[data-testid="relationship-summary"]')?.textContent.includes('1 outbound'));
     assert.equal(await page.locator('.diagnostics li').count(),1,'selected diagnostics scoped to node');
     assert.match(await page.locator('.node-findings').innerText(),/error: broken links — A specific missing target/);
-    assert(await page.evaluate(id=>{const s=window.__mementoGraphScene;return s.selectedId===id && s.haloGroup.children.some(g=>g.children.length===2);},a.id),'selected node retains error and selection outlines');
+    assert(await page.evaluate(id=>{const s=window.__mementoGraphScene;return s.selectedId===id && ['error','selected'].every(name=>{
+      const mesh=s.haloGroup.getObjectByName(name);
+      return mesh?.visible && mesh.isInstancedMesh && mesh.userData.indices.some(i=>s.nodes[i].id===id);
+    });},a.id),'selected node retains error and selection outlines');
     assert.equal(await page.locator('[data-diagnostic-id="audit-orphan"]').count(),0,'unrelated orphan hidden');
     assert(await page.locator('[data-testid="relationship-summary"]').textContent().then(t=>t.includes('0 inbound / 1 outbound')));
     await page.getByLabel('Show semantic layer',{exact:true}).check();
+    await page.locator('.also-linked').filter({hasText:'also explicitly linked'}).waitFor();
     await page.locator('.inspector').getByRole('button',{name:b.title,exact:true}).click();
     await page.waitForFunction(title=>document.querySelector('.inspector h2')?.textContent===title,b.title);
     await page.waitForFunction(id=>window.__mementoGraphScene.selectedId===id,b.id);

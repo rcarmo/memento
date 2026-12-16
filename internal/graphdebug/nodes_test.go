@@ -25,7 +25,7 @@ func fixtureControlDB(t *testing.T) string {
 	}
 	return path
 }
-func emptyControlDB(t *testing.T) string {
+func emptyControlDB(t testing.TB) string {
 	path := filepath.Join(t.TempDir(), "control.sqlite")
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -37,7 +37,7 @@ func emptyControlDB(t *testing.T) string {
 	}
 	return path
 }
-func nodeDB(t *testing.T) (string, string) {
+func nodeDB(t testing.TB) (string, string) {
 	t.Helper()
 	root := t.TempDir()
 	path := filepath.Join(root, "derived.sqlite")

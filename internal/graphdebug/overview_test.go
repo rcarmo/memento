@@ -126,3 +126,41 @@ func TestOverviewTruncated(t *testing.T) {
 		t.Fatal(string(a), string(b))
 	}
 }
+
+func TestSparseOverviewReusesPermittedSnapshot(t *testing.T) {
+	s, nodes, o := semanticSnapshot(t, 18, false, true)
+	db, err := sql.Open("sqlite", s.DerivedDBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// The second link is visible to the direct view, but not to a capped layout.
+	if _, err = db.Exec(`INSERT INTO links SELECT a.id,b.id,b.path,b.path,NULL,'internal','resolved','main','main' FROM concepts a JOIN concepts b ON a.rowid=1 AND b.rowid IN (2,18)`); err != nil {
+		t.Fatal(err)
+	}
+	base := s.open
+	reads := 0
+	s.open = func(ctx context.Context, path string) (*sql.DB, error) {
+		if path == s.ControlDBPath {
+			reads++
+		}
+		return base(ctx, path)
+	}
+	for _, cap := range []int{20, 5} {
+		reads = 0
+		o.RefreshMaxPaths = cap
+		got, e := s.Overview(t.Context(), nil, o)
+		if e != nil || got.Mode != "aggregated" || reads != 1 || got.Truncated != (cap < 18) || got.Metrics.MemoryCount != min(18, cap) || got.Metrics.ExplicitEdges != cap/20+1 {
+			t.Fatal(cap, reads, got.Mode, got.Metrics, e)
+		}
+		if cap < 18 {
+			for _, d := range got.Diagnostics {
+				for _, id := range d.ConceptIDs {
+					if id > nodes[cap-1].ID {
+						t.Fatal("out-of-scope diagnostic", d)
+					}
+				}
+			}
+		}
+	}
+}

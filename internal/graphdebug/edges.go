@@ -78,11 +78,11 @@ func (s *SnapshotService) ExplicitEdges(ctx context.Context, ids []string, sourc
 		return nil, err
 	}
 	defer rows.Close()
-	result := []Edge{}
+	result := make([]Edge, 0, max(0, min(limit, len(ids))))
+	var rowid int64
+	var source, raw, resolution, first, last string
+	var target, anchor sql.NullString
 	for rows.Next() {
-		var rowid int64
-		var source, raw, resolution, first, last string
-		var target, anchor sql.NullString
 		if err = rows.Scan(&rowid, &source, &target, &raw, &resolution, &anchor, &first, &last); err != nil {
 			return nil, err
 		}

@@ -1,12 +1,15 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/rcarmo/memento/internal/access"
 	"github.com/rcarmo/memento/umcp"
@@ -16,8 +19,15 @@ const adminRoutePrefix = "/admin"
 
 var adminHeaders = [][2]string{{"Cache-Control", "no-store"}, {"X-Content-Type-Options", "nosniff"}}
 
+type adminStore interface {
+	managedAccessStore
+	Directory(context.Context, []string) (access.Directory, error)
+	ApplyDirectory(context.Context, string, string, []string, access.DirectoryEdit) error
+}
+
 type AdminHTTP struct {
-	Store                 managedAccessStore
+	navigation            uiNavigation
+	Store                 adminStore
 	ProtectedReadPrefixes []string
 }
 
@@ -174,10 +184,10 @@ func (h AdminHTTP) Handle(ctx context.Context, method, path string, headers map[
 		return adminError("access management is not configured", 503)
 	}
 	switch {
-	case method == "GET" && (path == adminRoutePrefix || path == adminRoutePrefix+"/"):
-		return adminStaticResponse("index.html"), nil
-	case method == "GET" && path == adminRoutePrefix+"/app.js":
-		return adminStaticResponse("app.js"), nil
+	case method == "GET" && (path == adminRoutePrefix || path == adminRoutePrefix+"/" || path == adminRoutePrefix+"/namespaces"):
+		return h.staticResponse("index.html"), nil
+	case method == "GET" && (path == adminRoutePrefix+"/app.js" || path == adminRoutePrefix+"/admin.css"):
+		return h.staticResponse(strings.TrimPrefix(path, adminRoutePrefix+"/")), nil
 	case !strings.HasPrefix(path, adminRoutePrefix+"/api/"):
 		return adminError("not found", 404)
 	}
@@ -187,6 +197,35 @@ func (h AdminHTTP) Handle(ctx context.Context, method, path string, headers map[
 	}
 	if actor == nil || !slices.Contains(actor.Roles, "admin") {
 		return adminError("admin bearer credential required", 401)
+	}
+	if path == adminRoutePrefix+"/api/namespaces" {
+		switch method {
+		case "GET":
+			directory, err := h.Store.Directory(ctx, h.ProtectedReadPrefixes)
+			if err != nil {
+				return adminCallError(err)
+			}
+			return adminJSON(directory, 200)
+		case "POST":
+			var edit access.DirectoryEdit
+			dec := json.NewDecoder(bytes.NewReader(body))
+			dec.DisallowUnknownFields()
+			if len(body) > 1<<20 || !utf8.Valid(body) || dec.Decode(&edit) != nil || dec.Decode(new(any)) != io.EOF || edit.Version == "" {
+				return adminError("invalid or unversioned access edit", 400)
+			}
+			token, _ := bearerToken(headers["authorization"])
+			err := h.Store.ApplyDirectory(ctx, actor.Name, token, h.ProtectedReadPrefixes, edit)
+			if errors.Is(err, access.ErrStaleDirectory) {
+				return adminError(err.Error(), 409)
+			}
+			if errors.Is(err, access.ErrAdminChanged) {
+				return adminError(err.Error(), 401)
+			}
+			if err != nil {
+				return adminCallError(err)
+			}
+			return adminJSON(map[string]bool{"saved": true}, 200)
+		}
 	}
 	payload, err := adminObject(body)
 	if err != nil {

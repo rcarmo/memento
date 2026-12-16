@@ -28,3 +28,48 @@
 .marker-key{display:flex;flex-wrap:wrap;gap:6px 10px;margin:7px 0;color:var(--muted);font-size:10px}
 .marker-key span{display:flex;align-items:center;gap:5px}
 .marker-key small{flex-basis:100%;color:var(--muted)}
+
+body:has(> #app) { display:flex; flex-direction:column; height:100dvh }
+body > #app { flex:1; min-height:0 }
+.app { grid-template-rows:46px minmax(0,1fr) }
+.app > .graph-actions { gap:14px; flex-wrap:nowrap; min-height:0; padding-block:0; backdrop-filter:none }
+.graph-actions strong { font-size:13px; white-space:nowrap }
+.graph-actions button { padding:5px 10px; font-size:13px }
+.graph-actions .check { flex:none }
+.graph-actions .warning, .graph-actions .warning.simulated { display:block; flex-basis:auto; font-size:12px; line-height:1.25 }
+.editor-link { font-size:12px; font-weight:600; color:#72cdbd; text-decoration:none }
+.editor-link:hover { text-decoration:underline }
+@media(max-width:720px) {
+  .app > .graph-actions { gap:8px; padding-inline:10px }
+  .graph-actions strong { display:none }
+  .graph-actions .warning, .graph-actions .warning.simulated { font-size:11px; letter-spacing:0 }
+  .graph-actions .check { gap:3px }
+  .graph-actions button { font-size:12px; padding:5px 7px }
+}
+
+.view-tools {display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.view-tools button {padding:5px 8px;font-size:12px;max-width:100%;overflow-wrap:anywhere}
+.controls > label.check {display:flex;align-items:center;font-size:12px;letter-spacing:normal}
+.controls > label.check input {width:auto}
+.empty-view {position:absolute;top:var(--view-y);left:var(--view-x);transform:translate(-50%,-50%);color:var(--muted);pointer-events:none}
+.line.shared {background:var(--teal);opacity:.7}
+
+.app:has(.panel-toggle) .legend {left:var(--view-x);width:max-content;max-width:calc(100% - 650px)}
+.panel-toggle {display:none}
+.search-results button,.search-results li {min-width:0;overflow-wrap:anywhere;white-space:normal}
+.also-linked {color:var(--teal)}
+@media (max-width:900px) {
+  .app:has(.panel-toggle) .legend {display:none}
+  .inspector.empty {display:none}
+}
+@media (max-width:620px) {
+  .app:has(.panel-toggle) .controls {top:54px;width:calc(100% - 20px);padding:10px 12px;max-height:min(30dvh,34%);border-radius:12px}
+  .controls .panel-toggle {display:block;float:right;position:sticky;top:0;z-index:1;margin:0 0 4px 8px;padding:6px 9px;background:var(--deep);font-size:12px}
+  .controls.collapsed > :not(.panel-toggle) {display:none}
+  .app:has(.panel-toggle) .controls.collapsed {width:auto;padding:0;border:none}
+  .controls.collapsed .panel-toggle {margin:0}
+  .app:has(.panel-toggle) .inspector {left:10px;max-height:min(30dvh,33%);padding:12px}
+  .controls .view-tools {clear:both}
+  .controls .search-control {min-width:0}
+  .controls .search-control input {min-width:0}
+}

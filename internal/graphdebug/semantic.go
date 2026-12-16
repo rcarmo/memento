@@ -1,9 +1,10 @@
 package graphdebug
 
 import (
+	"cmp"
 	"context"
 	"math"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -17,86 +18,78 @@ type semanticScore struct {
 	score           float64
 	model, revision string
 }
-type scoredTarget struct {
-	score  float64
-	target string
+
+// The cache stores one row per unordered pair, with source < target. For
+// pairs sharing an endpoint this tie-break also sorts by the *other* ID.
+func compareSemantic(a, b semanticScore) int {
+	if a.score != b.score {
+		return cmp.Compare(b.score, a.score)
+	}
+	if a.source != b.source {
+		return cmp.Compare(a.source, b.source)
+	}
+	return cmp.Compare(a.target, b.target)
 }
 
-func selectSemanticScores(scores []semanticScore, revisions Revisions, config SemanticConfig, limit int) []Edge {
+// Keep only the best k candidates at each endpoint, not the whole matrix.
+type semanticRanking map[string][]semanticScore
+
+func (r semanticRanking) add(pair semanticScore, cfg SemanticConfig) {
+	k := cfg.Neighbours
+	if k <= 0 || pair.score < cfg.MinSimilarity || math.IsNaN(pair.score) || math.IsInf(pair.score, 0) {
+		return
+	}
+	for _, id := range [...]string{pair.source, pair.target} {
+		best := r[id]
+		if len(best) == k {
+			if compareSemantic(pair, best[k-1]) >= 0 {
+				continue
+			}
+			best = best[:k-1]
+		}
+		if best == nil {
+			best = make([]semanticScore, 0, k)
+		}
+		at, _ := slices.BinarySearchFunc(best, pair, compareSemantic)
+		r[id] = slices.Insert(best, at, pair)
+	}
+}
+
+func (r semanticRanking) edges(revisions Revisions, limit int) []Edge {
 	if limit <= 0 {
 		return []Edge{}
 	}
-	directed := map[string][]scoredTarget{}
-	metadata := map[string]semanticScore{}
-	for _, pair := range scores {
-		if pair.score < config.MinSimilarity {
-			continue
-		}
-		directed[pair.source] = append(directed[pair.source], scoredTarget{pair.score, pair.target})
-		directed[pair.target] = append(directed[pair.target], scoredTarget{pair.score, pair.source})
-		metadata[pair.source+"\x00"+pair.target] = pair
+	// A pair surviving both local rankings is mutual. Sort once and give
+	// adjacent duplicates priority before filling the remaining display slots.
+	size := 0
+	for _, list := range r {
+		size += len(list)
 	}
-	sets := map[string]map[string]bool{}
-	for source, candidates := range directed {
-		sort.Slice(candidates, func(i, j int) bool {
-			if candidates[i].score != candidates[j].score {
-				return candidates[i].score > candidates[j].score
+	ordered := make([]semanticScore, 0, size)
+	for _, list := range r {
+		ordered = append(ordered, list...)
+	}
+	slices.SortFunc(ordered, compareSemantic)
+	out := make([]Edge, 0, min(limit, size))
+	for _, mutualFirst := range [...]bool{true, false} {
+		for i := 0; i < len(ordered); i++ {
+			item := ordered[i]
+			mutual := i+1 < len(ordered) && item.source == ordered[i+1].source && item.target == ordered[i+1].target
+			if mutual {
+				i++
 			}
-			return candidates[i].target < candidates[j].target
-		})
-		candidates = candidates[:min(len(candidates), max(0, config.Neighbours))]
-		directed[source] = candidates
-		sets[source] = map[string]bool{}
-		for _, item := range candidates {
-			sets[source][item.target] = true
-		}
-	}
-	type pair struct {
-		source, target string
-		score          float64
-		mutual         bool
-	}
-	pairs := map[string]pair{}
-	for source, targets := range directed {
-		for _, item := range targets {
-			left, right := source, item.target
-			if left > right {
-				left, right = right, left
+			if mutual != mutualFirst {
+				continue
 			}
-			key := left + "\x00" + right
-			candidate := pair{left, right, item.score, sets[item.target][source]}
-			previous, ok := pairs[key]
-			if !ok || candidate.score > previous.score || candidate.mutual && !previous.mutual {
-				pairs[key] = candidate
+			score := math.Round(item.score*1e6) / 1e6
+			out = append(out, Edge{ID: "semantic:" + item.source + ":" + item.target, Source: item.source, Target: &item.target,
+				RawTarget: "cosine:" + float4(item.score), Kind: "semantic_similarity", Resolution: "derived",
+				FirstSeenRevision: revisions.Repository, LastCheckedRevision: revisions.Repository,
+				Similarity: &score, ModelID: &item.model, EmbeddingRevision: &item.revision})
+			if len(out) == limit {
+				return out
 			}
 		}
-	}
-	ordered := make([]pair, 0, len(pairs))
-	for _, item := range pairs {
-		ordered = append(ordered, item)
-	}
-	sort.Slice(ordered, func(i, j int) bool {
-		if ordered[i].mutual != ordered[j].mutual {
-			return ordered[i].mutual
-		}
-		if ordered[i].score != ordered[j].score {
-			return ordered[i].score > ordered[j].score
-		}
-		if ordered[i].source != ordered[j].source {
-			return ordered[i].source < ordered[j].source
-		}
-		return ordered[i].target < ordered[j].target
-	})
-	maximum := min(limit, config.EdgeLimit)
-	if len(ordered) > maximum {
-		ordered = ordered[:maximum]
-	}
-	out := make([]Edge, 0, len(ordered))
-	for _, item := range ordered {
-		v := metadata[item.source+"\x00"+item.target]
-		target := item.target
-		score := math.Round(item.score*1e6) / 1e6
-		out = append(out, Edge{ID: "semantic:" + item.source + ":" + item.target, Source: item.source, Target: &target, RawTarget: "cosine:" + float4(item.score), Kind: "semantic_similarity", Canonical: false, Resolution: "derived", FirstSeenRevision: revisions.Repository, LastCheckedRevision: revisions.Repository, Similarity: &score, ModelID: &v.model, EmbeddingRevision: &v.revision})
 	}
 	return out
 }
@@ -135,52 +128,47 @@ func (s *SnapshotService) SemanticEdges(ctx context.Context, nodes []Node, revis
 	if tables != 2 {
 		return []Edge{}, nil
 	}
-	ids := make([]string, len(nodes))
-	for i, n := range nodes {
-		ids[i] = n.ID
-	}
-	sort.Strings(ids)
+	ids := nodeIDs(nodes)
+	config.Neighbours = min(config.Neighbours, len(ids)-1)
 	marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	args := []any{s.EmbeddingPolicy, s.EmbeddingPolicy}
+	args := make([]any, 0, len(ids)+3)
+	args = append(args, s.EmbeddingPolicy, s.EmbeddingPolicy)
 	for _, id := range ids {
 		args = append(args, id)
 	}
-	for _, id := range ids {
-		args = append(args, id)
-	}
-	rows, err := db.QueryContext(ctx, `SELECT pair.source_id,pair.target_id,pair.similarity,a.model_id,ea.embedding_revision
- FROM semantic_graph_pairs pair
- JOIN semantic_graph_items a ON a.concept_id=pair.source_id
- JOIN semantic_graph_items b ON b.concept_id=pair.target_id
- JOIN concept_embeddings ea ON ea.concept_id=a.concept_id
- JOIN concept_embeddings eb ON eb.concept_id=b.concept_id
- JOIN concept_embedding_policy pa ON pa.concept_id=a.concept_id
- JOIN concept_embedding_policy pb ON pb.concept_id=b.concept_id
- WHERE ea.status='ready' AND eb.status='ready'
- AND a.algorithm='mean-normalized-chunks-v1' AND b.algorithm=a.algorithm
- AND a.document_hash=ea.embedding_text_hash AND b.document_hash=eb.embedding_text_hash
- AND a.model_id=ea.model_id AND b.model_id=eb.model_id AND a.model_id=b.model_id
- AND a.model_revision=ea.model_revision AND b.model_revision=eb.model_revision AND a.model_revision=b.model_revision
- AND a.dimensions=ea.dimensions AND b.dimensions=eb.dimensions AND a.dimensions=b.dimensions
- AND a.policy=pa.policy AND b.policy=pb.policy AND a.policy=b.policy
- AND (?='' OR a.policy=?) AND a.concept_id IN (`+marks+`) AND b.concept_id IN (`+marks+`) ORDER BY pair.source_id,pair.target_id`, args...)
+	args = append(args, config.MinSimilarity)
+	// Verify each visible embedding once in the same SQLite snapshot, before
+	// joining pairs. Keep malformed NULL scores visible to Scan as errors.
+	rows, err := db.QueryContext(ctx, `WITH eligible AS MATERIALIZED (
+ SELECT i.concept_id,i.model_id,i.model_revision,i.dimensions,i.policy,e.embedding_revision
+ FROM semantic_graph_items i
+ JOIN concept_embeddings e ON e.concept_id=i.concept_id
+ JOIN concept_embedding_policy p ON p.concept_id=i.concept_id
+ WHERE e.status='ready' AND i.algorithm='mean-normalized-chunks-v1'
+ AND i.document_hash=e.embedding_text_hash AND i.model_id=e.model_id
+ AND i.model_revision=e.model_revision AND i.dimensions=e.dimensions
+ AND i.policy=p.policy AND (?='' OR i.policy=?) AND i.concept_id IN (`+marks+`)
+ )
+ SELECT pair.source_id,pair.target_id,pair.similarity,a.model_id,a.embedding_revision
+ FROM eligible a JOIN semantic_graph_pairs pair ON pair.source_id=a.concept_id
+ JOIN eligible b ON b.concept_id=pair.target_id
+ AND b.model_id=a.model_id AND b.model_revision=a.model_revision
+ AND b.dimensions=a.dimensions AND b.policy=a.policy
+ WHERE pair.similarity>=? OR pair.similarity IS NULL`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	scores := []semanticScore{}
+	ranking := make(semanticRanking, len(ids))
+	var row semanticScore
 	for rows.Next() {
-		var row semanticScore
 		if err = rows.Scan(&row.source, &row.target, &row.score, &row.model, &row.revision); err != nil {
 			return nil, err
 		}
-		if math.IsNaN(row.score) || math.IsInf(row.score, 0) {
-			continue
-		}
-		scores = append(scores, row)
+		ranking.add(row, config)
 	}
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	return selectSemanticScores(scores, revisions, config, limit), nil
+	return ranking.edges(revisions, min(limit, config.EdgeLimit)), nil
 }

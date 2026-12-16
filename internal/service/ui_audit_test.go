@@ -26,6 +26,7 @@ func TestUIAuditServer(t *testing.T) {
 	t.Setenv("MEMENTO_ADMIN_MASTER_KEY", "isolated-browser-master")
 	t.Setenv("UI_ADMIN_TOKEN", "ui-admin-token")
 	t.Setenv("UI_READER_TOKEN", "ui-reader-token")
+	t.Setenv("UI_WRITER_TOKEN", "ui-writer-token")
 	root := t.TempDir()
 	seed := t.TempDir()
 	files := map[string]string{}
@@ -46,6 +47,7 @@ func TestUIAuditServer(t *testing.T) {
 	config.Limits.MaxConceptBytes = 65536
 	config.Authorization = access.AuthorizationConfig{ProtectedReadPrefixes: []string{"/private/"}, Principals: map[string]access.NamespacePolicy{
 		"admin":           {TokenEnv: "UI_ADMIN_TOKEN", Roles: []string{"admin", "reader", "proposer", "curator"}, ReadPrefixes: []string{"/"}, WritePrefixes: []string{"/"}},
+		"projects-writer": {TokenEnv: "UI_WRITER_TOKEN", Roles: []string{"reader", "proposer"}, ReadPrefixes: []string{"/projects/"}, WritePrefixes: []string{"/projects/"}},
 		"projects-reader": {TokenEnv: "UI_READER_TOKEN", Roles: []string{"reader"}, ReadPrefixes: []string{"/projects/"}},
 	}}
 	graph := DefaultGraphExplorerConfig()

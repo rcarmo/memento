@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Memento · Markdown editor</title>
+  <link rel="stylesheet" href="/editor/vendor/codemirror.css">
+  <link rel="stylesheet" href="/editor/editor.css">
+  <script defer src="/editor/vendor/codemirror.js"></script>
+  <script type="module" src="/editor/editor.js"></script>
+</head>
+<body>
+  <div class="memento-bar">
+    <!--memento-nav-->
+    <div class="memento-session"><span id="identity"></span><button id="lock" hidden>Lock</button></div>
+  </div>
+  <form id="login">
+    <small id="area">MARKDOWN EDITOR</small>
+    <h1 id="welcome">Open your files</h1>
+    <p>Use your own Memento credential. Graph simulations do not grant access. Your credential stays in this tab’s memory until you lock or leave.</p>
+    <label>Bearer credential<input type="password" id="token" autocomplete="off" required></label>
+    <button class="primary">Open editor</button>
+  </form>
+  <p id="error" role="alert" hidden></p>
+  <main hidden>
+    <aside id="browser">
+      <div class="row"><h2>Files</h2><span id="count"></span><button id="dismiss" aria-label="Close files">×</button></div>
+      <form id="location"><input id="path" aria-label="Directory or file path" value="/" placeholder="/projects/ or /file.md" spellcheck="false"><button>Go</button></form>
+      <input type="search" id="filter" aria-label="Filter loaded files" placeholder="Filter loaded files…">
+      <div id="files"></div>
+      <button id="more" hidden>Load more files</button>
+    </aside>
+    <section id="work">
+      <div class="row" id="toolbar">
+        <button id="browse" aria-expanded="false">Files</button>
+        <div id="filename"><h1 id="title">Select a Markdown file</h1><code id="filepath"></code></div>
+        <button id="reload" hidden>Reload</button>
+      </div>
+      <div id="empty">Choose a file or enter its full path. Only files within your read grants are available.</div>
+      <p id="correction" hidden></p>
+      <div id="source" hidden></div>
+      <div id="status" class="row" hidden><span id="state"></span><span id="position"></span><code id="revision"></code></div>
+      <div class="row" id="actions">
+        <button id="metadata" hidden>YAML</button><button id="audit" hidden>Audit saved file</button>
+        <button class="primary" id="review" hidden>Review diff</button>
+      </div>
+    </section>
+    <section id="reviewer" hidden>
+      <div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close panel">×</button></div>
+      <div id="panel"></div>
+      <form id="submit" hidden>
+        <label>Reason for this change<input id="intent" required maxlength="500" autocomplete="off" placeholder="What changed and why?"></label>
+        <button class="primary">Submit proposal</button>
+        <p>Requires curator review and application. This does not overwrite the file.</p>
+      </form>
+    </section>
+    <section id="restricted" hidden><h2>Proposals</h2><p>Sign in with an account that has the proposer role, or choose Editor to browse your files.</p></section>
+    <section id="queue" hidden aria-label="Proposal queue">
+      <aside>
+        <h2>Proposals</h2>
+        <div class="row">
+          <select aria-label="Proposal status" id="scope">
+            <option value="pending">Pending</option><option value="submitted">Awaiting review</option>
+            <option value="approved">Approved</option><option value="unresolved">All unresolved</option>
+            <option value="draft">Changes requested</option><option value="needs_rebase">Needs rebase</option>
+            <option value="conflicted">Conflicted</option><option value="applied">Applied</option>
+            <option value="rejected">Rejected</option><option value="expired">Expired</option>
+            <option value="all">All statuses</option>
+          </select>
+          <button id="refresh">Refresh</button>
+        </div>
+        <input type="search" id="find" aria-label="Search loaded proposals" placeholder="Filter loaded proposals…">
+        <p id="matches" role="status"></p>
+        <div id="items"></div>
+        <p id="none" hidden>No matching proposals. Try another status or clear the filter.</p>
+        <button id="older" hidden>Load older proposals</button>
+      </aside>
+      <article>
+        <div class="row"><button id="return">← Queue</button><h2>Proposal details</h2><button id="again" hidden>Refresh details</button></div>
+        <div id="detail" tabindex="0" aria-label="Proposal details"></div>
+        <div id="decisions"></div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

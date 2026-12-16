@@ -112,13 +112,7 @@ func sparseNamespace(nodes []Node, components [][]Node) bool {
 	return float64(single)/float64(len(components)) >= .5
 }
 func clusterID(namespace string, index int, nodes []Node) string {
-	input := namespace + "\x00"
-	for i, n := range nodes {
-		if i > 0 {
-			input += "\x00"
-		}
-		input += n.ID
-	}
+	input := namespace + "\x00" + strings.Join(nodeIDs(nodes), "\x00")
 	sum := sha256.Sum256([]byte(input))
 	return "cluster:" + strings.Trim(namespace, "/") + ":" + integerText(int64(index)) + ":" + hex.EncodeToString(sum[:6])
 }

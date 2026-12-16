@@ -40,11 +40,11 @@ The web form's **Administrator** preset includes curator roles and shared conten
 
 ## Web UI
 
-The Go runtime serves `/admin`, `/admin/`, `/admin/app.js` and the `/admin/api/*` operations from the same endpoint as MCP. Without a managed access store these routes return 503; API reads and writes require an explicit administrator bearer. Responses are `no-store` and `nosniff`. Activity is bounded to the latest 50 events, matching the Python UI contract.
+The Go runtime serves the access manager at `/admin` and `/admin/namespaces` on the same origin as MCP. Use the same Graph, Editor, Proposals and Admin navigation on each page. Without a managed access store these routes return 503; API reads and writes require an explicit administrator bearer. Responses are `no-store` and `nosniff`. Activity is bounded to the latest 50 events, matching the Python UI contract.
 
 Lock clears page content and credential text, and ignores outstanding replies from the previous session. Closing the credential dialog, including Escape, clears the displayed secret. The [browser audit](evidence/ui-audit-2026-09-20.md) exercises this boundary against a disposable Go instance.
 
-Open `/admin`. Enter the `sandbox` bearer credential. The browser:
+Open `/admin` over HTTPS or loopback. Enter a managed administrator bearer credential. The browser:
 
 * keeps it only in JavaScript memory for the current tab;
 * sends it as `Authorization: Bearer ...` on every `/admin/api/*` request;
@@ -56,6 +56,7 @@ The form starts with editable presets:
 | Preset | Roles | Read | Write |
 |---|---|---|---|
 | Shared reader | `reader` | `/skills/`, `/public/` | none |
+| Scratch curator | `reader`, `proposer`, `curator` | `/scratch/<name>/`, `/skills/`, `/public/` | `/scratch/<name>/` |
 | Work instance | `reader`, `proposer` | `/work/`, `/skills/`, `/public/` | `/work/` |
 | Personal instance | `reader`, `proposer` | `/personal/`, `/skills/`, `/public/` | `/personal/` |
 | Infrastructure instance | `reader`, `proposer` | `/infrastructure/`, `/skills/`, `/public/` | `/infrastructure/` |
@@ -63,6 +64,16 @@ The form starts with editable presets:
 | Administrator | curator roles plus `admin` | `/` | shared writable namespaces |
 
 Every write prefix must be inside a readable prefix. Broad root access and `admin` are visibly called out before creation. When protected namespaces are configured, review any broad-root warning and add only the intended protected read prefixes.
+
+### Namespaces and effective access
+
+In **Principals**, use **Edit access** to set roles and grants for one principal. In **Namespaces**, choose a prefix to edit exact grants across principals and see effective access at that boundary. Inherited grants and protected subtrees can differ deeper in the tree. The **Scratch curator** preset confines direct writes to the named scratch prefix; its shared reads do not allow writes to `/skills/` or `/public/`.
+
+Create a namespace to make an empty prefix available in the grant editor. Rename transfers exact grants to the new prefix. Remove drops those grants, provided each affected principal keeps a read grant. Neither operation moves or deletes repository files. Root, protected and overlapping prefixes cannot be renamed or removed in this view. The namespace catalogue does not grant access.
+
+A save checks that the current credential still belongs to an administrator and that the directory version has not changed. If another session changes access first, reload and review the current grants before saving again. Activity shows the namespace changes and their affected principal updates.
+
+**View scoped graph** opens the graph with the selected principal's visibility applied to the first data request. Its Admin link returns to the same principal after sign-in. This is diagnostic simulation on the trusted graph endpoint; it does not sign in as that principal or carry credentials to other sections.
 
 ## MCP Tools
 
@@ -178,7 +189,7 @@ Use the administrator profile only long enough to create, update, rotate, revoke
 
 Create and rotate operations return a bearer credential exactly once. Memento stores only an HMAC verifier. The UI provides a copyable Piclaw profile using a keychain reference; it never places the token in `.pi/mcp.json`.
 
-Losing a credential requires rotation. Rotation invalidates the previous credential. Revocation is permanent. Deletion requires the principal to be disabled and revoked first; the tombstoned record and activity remain in the control database.
+Losing a credential requires rotation. Rotation invalidates the previous credential. Revocation invalidates it and disables the principal. **Issue replacement** creates a fresh credential; use **Enable** separately to restore access. Deletion requires the principal to be disabled and revoked first; the tombstoned record and activity remain in the control database.
 
 The final enabled administrator cannot remove, disable or revoke its own admin access.
 

@@ -92,6 +92,17 @@ func (s *Store) transaction(ctx context.Context, action func(*sql.Tx) error) err
 	return control.WithTransaction(ctx, s.db, action)
 }
 
+// Ensure policy and credential decisions run after SQLite grants the writer
+// lock, including when a different Store or process performs another edit.
+func (s *Store) writeTransaction(ctx context.Context, action func(*sql.Tx) error) error {
+	return s.transaction(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE access_meta SET value=value WHERE 0"); err != nil {
+			return err
+		}
+		return action(tx)
+	})
+}
+
 // ConfiguredPrincipal binds a bootstrap name to its namespace policy.
 // Bootstrap preserves input order, including the piclaw-workspace -> sandbox
 // alias. Existing rows/credentials are not overwritten or silently re-enabled.
@@ -142,8 +153,13 @@ func (s *Store) Bootstrap(ctx context.Context, principals []ConfiguredPrincipal,
 	})
 }
 func (s *Store) Authenticate(ctx context.Context, token string) (*Principal, error) {
+	return authenticate(ctx, s.db, digest(s.verifier, token))
+}
+func authenticate(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, tokenDigest string) (*Principal, error) {
 	var name, raw string
-	err := s.db.QueryRowContext(ctx, `SELECT p.name,p.roles_json FROM access_credentials c JOIN access_principals p ON p.name=c.principal_name WHERE c.token_digest=? AND c.revoked_at IS NULL AND p.enabled=1 AND p.revoked=0 AND p.deleted=0`, digest(s.verifier, token)).Scan(&name, &raw)
+	err := db.QueryRowContext(ctx, `SELECT p.name,p.roles_json FROM access_credentials c JOIN access_principals p ON p.name=c.principal_name WHERE c.token_digest=? AND c.revoked_at IS NULL AND p.enabled=1 AND p.revoked=0 AND p.deleted=0`, tokenDigest).Scan(&name, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -185,7 +201,10 @@ func (s *Store) Policy(ctx context.Context, name string) (*NamespacePolicy, erro
 	return &value, nil
 }
 func (s *Store) List(ctx context.Context) ([]ManagedPrincipal, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT name,roles_json,read_prefixes_json,write_prefixes_json,enabled,revoked,deleted,updated_at FROM access_principals ORDER BY name")
+	return listPrincipals(ctx, s.db)
+}
+func listPrincipals(ctx context.Context, db principalReader) ([]ManagedPrincipal, error) {
+	rows, err := db.QueryContext(ctx, "SELECT name,roles_json,read_prefixes_json,write_prefixes_json,enabled,revoked,deleted,updated_at FROM access_principals ORDER BY name")
 	if err != nil {
 		return nil, err
 	}
@@ -223,8 +242,16 @@ func scanPrincipals(rows principalRows) ([]ManagedPrincipal, error) {
 	}
 	return out, rows.Err()
 }
+
+type principalReader interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
 func (s *Store) require(ctx context.Context, name string) (ManagedPrincipal, error) {
-	items, err := s.List(ctx)
+	return requirePrincipal(ctx, s.db, name)
+}
+func requirePrincipal(ctx context.Context, db principalReader, name string) (ManagedPrincipal, error) {
+	items, err := listPrincipals(ctx, db)
 	if err != nil {
 		return ManagedPrincipal{}, err
 	}
@@ -235,17 +262,22 @@ func (s *Store) require(ctx context.Context, name string) (ManagedPrincipal, err
 	}
 	return ManagedPrincipal{}, accessError("principal not found")
 }
-func (s *Store) otherAdmin(ctx context.Context, name string) error {
-	items, err := s.List(ctx)
+func otherAdmin(ctx context.Context, tx *sql.Tx, name string) error {
+	return checkAdmin(ctx, tx, name, "the final enabled admin cannot remove its own access")
+}
+func checkAdmin(ctx context.Context, tx *sql.Tx, exclude, message string) error {
+	var found bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM access_principals p
+ JOIN access_credentials c ON c.principal_name=p.name
+ JOIN json_each(p.roles_json) role WHERE role.value='admin' AND p.name<>?
+ AND p.enabled=1 AND p.revoked=0 AND p.deleted=0 AND c.revoked_at IS NULL)`, exclude).Scan(&found)
 	if err != nil {
 		return err
 	}
-	for _, item := range items {
-		if item.Name != name && item.Enabled && !item.Revoked && !item.Deleted && contains(item.Roles, "admin") {
-			return nil
-		}
+	if !found {
+		return accessError(message)
 	}
-	return accessError("the final enabled admin cannot remove its own access")
+	return nil
 }
 func (s *Store) claim(ctx context.Context, actor string, key *string, action, target string) error {
 	if key == nil {
@@ -311,25 +343,29 @@ func (s *Store) Update(ctx context.Context, actor, name string, roles, reads, wr
 	if err != nil {
 		return ManagedPrincipal{}, err
 	}
-	current, err := s.require(ctx, name)
-	if err != nil {
-		return ManagedPrincipal{}, err
-	}
-	if contains(current.Roles, "admin") && !contains(roles, "admin") {
-		if err = s.otherAdmin(ctx, name); err != nil {
-			return ManagedPrincipal{}, err
-		}
-	}
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE access_principals SET roles_json=?,read_prefixes_json=?,write_prefixes_json=?,updated_at=? WHERE name=?", stringsJSON(roles), stringsJSON(reads), stringsJSON(writes), s.timestamp(), name); err != nil {
+	err = s.writeTransaction(ctx, func(tx *sql.Tx) error {
+		current, err := requirePrincipal(ctx, tx, name)
+		if err != nil {
 			return err
 		}
-		return s.audit(ctx, tx, actor, "principal.update", name, map[string]any{"roles": roles, "read_prefixes": reads, "write_prefixes": writes})
+		if contains(current.Roles, "admin") && !contains(roles, "admin") {
+			if err = otherAdmin(ctx, tx, name); err != nil {
+				return err
+			}
+		}
+		return s.writePolicy(ctx, tx, actor, PolicyEdit{name, roles, reads, writes})
 	})
 	if err != nil {
 		return ManagedPrincipal{}, err
 	}
 	return s.require(ctx, name)
+}
+func (s *Store) writePolicy(ctx context.Context, tx *sql.Tx, actor string, c PolicyEdit) error {
+	name, roles, reads, writes := c.Name, c.Roles, c.Reads, c.Writes
+	if _, err := tx.ExecContext(ctx, "UPDATE access_principals SET roles_json=?,read_prefixes_json=?,write_prefixes_json=?,updated_at=? WHERE name=?", stringsJSON(roles), stringsJSON(reads), stringsJSON(writes), s.timestamp(), name); err != nil {
+		return err
+	}
+	return s.audit(ctx, tx, actor, "principal.update", name, map[string]any{"roles": roles, "read_prefixes": reads, "write_prefixes": writes})
 }
 func (s *Store) Rename(ctx context.Context, actor, name, newName string) (ManagedPrincipal, error) {
 	current, err := s.require(ctx, name)
@@ -354,22 +390,23 @@ func (s *Store) Rename(ctx context.Context, actor, name, newName string) (Manage
 	return s.require(ctx, newName)
 }
 func (s *Store) SetEnabled(ctx context.Context, actor, name string, enabled bool) (ManagedPrincipal, error) {
-	current, err := s.require(ctx, name)
-	if err != nil {
-		return ManagedPrincipal{}, err
-	}
-	if !enabled && contains(current.Roles, "admin") {
-		if err = s.otherAdmin(ctx, name); err != nil {
-			return ManagedPrincipal{}, err
+	err := s.writeTransaction(ctx, func(tx *sql.Tx) error {
+		current, err := requirePrincipal(ctx, tx, name)
+		if err != nil {
+			return err
 		}
-	}
-	action := "principal.disable"
-	value := 0
-	if enabled {
-		action = "principal.enable"
-		value = 1
-	}
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+		if enabled && (current.Revoked || current.Deleted) {
+			return accessError("replace a revoked credential before enabling access")
+		}
+		if !enabled && contains(current.Roles, "admin") {
+			if err = otherAdmin(ctx, tx, name); err != nil {
+				return err
+			}
+		}
+		action, value := "principal.disable", 0
+		if enabled {
+			action, value = "principal.enable", 1
+		}
 		if _, err := tx.ExecContext(ctx, "UPDATE access_principals SET enabled=?,updated_at=? WHERE name=?", value, s.timestamp(), name); err != nil {
 			return err
 		}
@@ -381,8 +418,15 @@ func (s *Store) SetEnabled(ctx context.Context, actor, name string, enabled bool
 	return s.require(ctx, name)
 }
 func (s *Store) Rotate(ctx context.Context, actor, name string, key *string) (string, error) {
-	if _, err := s.require(ctx, name); err != nil {
-		return "", err
+	// With idempotency, invalid targets must not consume a credential claim.
+	if key != nil {
+		current, err := s.require(ctx, name)
+		if err != nil {
+			return "", err
+		}
+		if current.Deleted {
+			return "", accessError("deleted principal cannot receive credentials")
+		}
 	}
 	if err := s.claim(ctx, actor, key, "credential.rotate", name); err != nil {
 		return "", err
@@ -392,11 +436,18 @@ func (s *Store) Rotate(ctx context.Context, actor, name string, key *string) (st
 		return "", err
 	}
 	now := s.timestamp()
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE access_credentials SET token_digest=?,created_at=?,revoked_at=NULL WHERE principal_name=?", digest(s.verifier, token), now, name); err != nil {
+	err = s.writeTransaction(ctx, func(tx *sql.Tx) error {
+		current, err := requirePrincipal(ctx, tx, name)
+		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE access_principals SET revoked=0,updated_at=? WHERE name=?", now, name); err != nil {
+		if current.Deleted {
+			return accessError("deleted principal cannot receive credentials")
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO access_credentials(principal_name,token_digest,created_at,revoked_at) VALUES(?,?,?,NULL) ON CONFLICT(principal_name) DO UPDATE SET token_digest=excluded.token_digest,created_at=excluded.created_at,revoked_at=NULL`, name, digest(s.verifier, token), now); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE access_principals SET enabled=CASE WHEN revoked=1 THEN 0 ELSE enabled END,revoked=0,updated_at=? WHERE name=?", now, name); err != nil {
 			return err
 		}
 		return s.audit(ctx, tx, actor, "credential.rotate", name, map[string]any{})
@@ -407,17 +458,17 @@ func (s *Store) Rotate(ctx context.Context, actor, name string, key *string) (st
 	return token, nil
 }
 func (s *Store) Revoke(ctx context.Context, actor, name string) (ManagedPrincipal, error) {
-	current, err := s.require(ctx, name)
-	if err != nil {
-		return ManagedPrincipal{}, err
-	}
-	if contains(current.Roles, "admin") {
-		if err = s.otherAdmin(ctx, name); err != nil {
-			return ManagedPrincipal{}, err
+	err := s.writeTransaction(ctx, func(tx *sql.Tx) error {
+		current, err := requirePrincipal(ctx, tx, name)
+		if err != nil {
+			return err
 		}
-	}
-	now := s.timestamp()
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+		if contains(current.Roles, "admin") {
+			if err = otherAdmin(ctx, tx, name); err != nil {
+				return err
+			}
+		}
+		now := s.timestamp()
 		if _, err := tx.ExecContext(ctx, "UPDATE access_credentials SET revoked_at=? WHERE principal_name=?", now, name); err != nil {
 			return err
 		}
@@ -432,14 +483,14 @@ func (s *Store) Revoke(ctx context.Context, actor, name string) (ManagedPrincipa
 	return s.require(ctx, name)
 }
 func (s *Store) Delete(ctx context.Context, actor, name string) (ManagedPrincipal, error) {
-	current, err := s.require(ctx, name)
-	if err != nil {
-		return ManagedPrincipal{}, err
-	}
-	if current.Enabled || !current.Revoked {
-		return ManagedPrincipal{}, accessError("principal must be disabled and revoked before deletion")
-	}
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err := s.writeTransaction(ctx, func(tx *sql.Tx) error {
+		current, err := requirePrincipal(ctx, tx, name)
+		if err != nil {
+			return err
+		}
+		if current.Enabled || !current.Revoked {
+			return accessError("principal must be disabled and revoked before deletion")
+		}
 		if _, err := tx.ExecContext(ctx, "UPDATE access_principals SET deleted=1,updated_at=? WHERE name=?", s.timestamp(), name); err != nil {
 			return err
 		}

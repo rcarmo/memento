@@ -31,7 +31,8 @@
       "title": "Search, tag selection and overview reset keep navigation local to the current graph",
       "status": "automated",
       "browser_cases": [
-        "real Go inspector, references, search, tag filtering and deselection"
+        "real Go inspector, references, search, tag filtering and deselection",
+        "local matches, filters, layer provenance, scope and Back"
       ],
       "go_tests": [
         {
@@ -452,7 +453,8 @@
       "status": "automated",
       "browser_cases": [
         "real admin authentication, principal lifecycle, credential secrecy and activity",
-        "admin buttons, errors, rename, rotation, copy, Escape and stale session responses"
+        "admin buttons, errors, rename, rotation, copy, Escape and stale session responses",
+        "namespace grants, credential replacement and scoped graph links"
       ],
       "go_tests": [
         {
@@ -512,6 +514,25 @@
       "notes": "Browser automation covers visible action errors and stale-session protection. The Go test covers the underlying API error envelopes."
     },
     {
+      "id": "ux-admin-010",
+      "feature": "testdata/features/ux/admin/access-management.feature",
+      "title": "Namespace grants are versioned and credential replacement preserves disabled access",
+      "status": "automated",
+      "browser_cases": [
+        "namespace grants, credential replacement and scoped graph links"
+      ],
+      "go_tests": [
+        {
+          "file": "internal/service/admin_namespaces_test.go",
+          "name": "TestAdminNamespaces"
+        }
+      ],
+      "evidence_paths": [
+        "docs/access-management.md"
+      ],
+      "notes": "Tests version conflicts, protected prefixes, catalogue mutations, scoped links and credential replacement."
+    },
+    {
       "id": "ux-admin-009",
       "feature": "testdata/features/ux/admin/access-management.feature",
       "title": "Create access preview shows effective read and write scope and admin risk warnings",
@@ -559,6 +580,63 @@
         "docs/semantic-search.md"
       ],
       "notes": "Browser validates rendered semantic edges; Go API tests prohibit vector-column reads and verify persistent score reuse, scoped ranking and invalidation. Startup cache materialization computes pairs for every backfilled item."
+    },
+    {
+      "id": "ux-navigation-001",
+      "feature": "testdata/features/ux/editor/sections.feature",
+      "title": "Section links keep their order and mark the current page",
+      "status": "automated",
+      "browser_cases": [
+        "shared section navigation, history, locked states and narrow layouts",
+        "real editor permissions, syntax highlighting, proposal review and publication"
+      ],
+      "go_tests": [
+        {
+          "file": "internal/service/navigation_test.go",
+          "name": "TestSectionNavigation"
+        },
+        {
+          "file": "internal/service/runtime_graph_config_test.go",
+          "name": "TestGraphExplorerValidation"
+        }
+      ],
+      "evidence_paths": [
+        "tools/browser/navigation-audit.mjs",
+        "docs/proposals.md"
+      ],
+      "notes": "Navigation checks cover the sign-in screens, keyboard activation, history, unavailable sections and custom graph routes."
+    },
+    {
+      "id": "ux-editor-001",
+      "feature": "testdata/features/ux/editor/sections.feature",
+      "title": "Writers propose Markdown changes and curators review and apply them separately",
+      "status": "automated",
+      "browser_cases": [
+        "real editor permissions, syntax highlighting, proposal review and publication"
+      ],
+      "go_tests": [
+        {
+          "file": "internal/service/editor_http_test.go",
+          "name": "TestEditorHTTP"
+        },
+        {
+          "file": "internal/service/editor_http_test.go",
+          "name": "TestEditorLiveAccess"
+        },
+        {
+          "file": "internal/service/editor_proposals_test.go",
+          "name": "TestEditorQueue"
+        },
+        {
+          "file": "internal/service/editor_proposals_test.go",
+          "name": "TestEditorRebase"
+        }
+      ],
+      "evidence_paths": [
+        "tools/browser/editor-audit.mjs",
+        "docs/proposals.md"
+      ],
+      "notes": "The browser uses separate author and reviewer sessions, delays a response across lock and retries a lost reply after publication."
     }
   ]
 }

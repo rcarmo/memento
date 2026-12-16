@@ -24,7 +24,7 @@ func TestGraphExplorerDefaultsAndMapping(t *testing.T) {
 }
 func TestGraphExplorerValidation(t *testing.T) {
 	base := DefaultGraphExplorerConfig()
-	for _, prefix := range []string{"graph", "/", "/graph/", "/graph?x", "/graph#x", "/graph/../x"} {
+	for _, prefix := range []string{"graph", "/", "/graph/", "/graph?x", "/graph#x", "/graph/../x", "//elsewhere", `/\remote`, `/bad"route`, "/unsafe\npath"} {
 		c := base
 		c.RoutePrefix = prefix
 		if c.Validate() == nil {

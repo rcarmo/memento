@@ -16,7 +16,7 @@ var adminReadFile = fs.ReadFile
 func adminNotFound() *umcp.HTTPResponse {
 	return &umcp.HTTPResponse{Status: 404, Headers: adminHeaders}
 }
-func adminStaticResponse(relative string) *umcp.HTTPResponse {
+func (h AdminHTTP) staticResponse(relative string) *umcp.HTTPResponse {
 	if relative == "" || strings.HasPrefix(relative, "/") {
 		return adminNotFound()
 	}
@@ -31,6 +31,8 @@ func adminStaticResponse(relative string) *umcp.HTTPResponse {
 		mime = "text/html; charset=utf-8"
 	case "app.js":
 		mime = "text/javascript; charset=utf-8"
+	case "admin.css":
+		mime = "text/css; charset=utf-8"
 	default:
 		return adminNotFound()
 	}
@@ -38,5 +40,12 @@ func adminStaticResponse(relative string) *umcp.HTTPResponse {
 	if err != nil {
 		return adminNotFound()
 	}
-	return &umcp.HTTPResponse{Status: 200, Body: body, ContentType: &mime, Headers: adminHeaders}
+	if relative == "index.html" {
+		h.navigation.admin = true
+		body = h.navigation.page(body, "admin")
+	}
+	return &umcp.HTTPResponse{Status: 200, Body: body, ContentType: &mime, Headers: append(adminHeaders[:len(adminHeaders):len(adminHeaders)],
+		[2]string{"Referrer-Policy", "no-referrer"},
+		[2]string{"Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"},
+	)}
 }

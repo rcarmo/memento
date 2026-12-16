@@ -1,12 +1,13 @@
+import "../project-env.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFile, access } from 'node:fs/promises';
+import { readFile, access, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
-test('interruption stops the disposable Go fixture and writes failure evidence', {timeout:120000}, async()=>{
+test('interruption stops the disposable Go fixture and writes failure evidence', {timeout:120000}, async t=>{
   const child=spawn(process.execPath,['tools/browser/audit.mjs'],{
     cwd:root,env:{...process.env,UI_BROWSER:'chromium',UI_LIFECYCLE_ONLY:'1'},stdio:['ignore','pipe','pipe']
   });
@@ -22,9 +23,11 @@ test('interruption stops the disposable Go fixture and writes failure evidence',
   finally{clearTimeout(watchdog)}
   assert(interrupted,output);
   assert.notEqual(code,0,'an interrupted audit must fail');
-  const relative=/UI artifacts: (build\/ui-audit\/chromium\/run-[^\r\n]+)/.exec(output)?.[1];
-  assert(relative,output);
-  const directory=path.join(root,relative);
+  const directory=/UI artifacts: ([^\r\n]+)/.exec(output)?.[1];
+  assert(directory,output);
+  assert.equal(path.dirname(directory),process.env.MEMENTO_RUN_ROOT);
+  assert.match(path.basename(directory),/^ui-chromium-[a-zA-Z0-9]{6}$/);
+  t.after(()=>rm(directory,{recursive:true,force:true}));
   const result=JSON.parse(await readFile(path.join(directory,'results.json'),'utf8'));
   assert(result.results.some(r=>r.status==='failed'),'interruption must be recorded');
   assert.match(await readFile(path.join(directory,'server.log'),'utf8'),/--- PASS: TestUIAuditServer/,'fixture must exit gracefully');

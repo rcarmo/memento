@@ -31,11 +31,12 @@ type GraphSnapshots interface {
 }
 
 type GraphHTTP struct {
-	Config    GraphHTTPConfig
-	Snapshots GraphSnapshots
-	Refresh   *graphdebug.RefreshCoordinator
-	Policies  *GraphPolicyDirectory
-	Policy    func(context.Context, map[string]string) (*access.EffectivePolicy, error)
+	navigation uiNavigation
+	Config     GraphHTTPConfig
+	Snapshots  GraphSnapshots
+	Refresh    *graphdebug.RefreshCoordinator
+	Policies   *GraphPolicyDirectory
+	Policy     func(context.Context, map[string]string) (*access.EffectivePolicy, error)
 }
 
 var graphHeaders = [][2]string{{"Cache-Control", "no-store"}, {"X-Content-Type-Options", "nosniff"}}
@@ -102,7 +103,7 @@ func (h GraphHTTP) Handle(ctx context.Context, method, path string, headers map[
 		}
 		return graphJSON(map[string]any{"schema_version": 1, "protected_read_prefixes": protected, "principals": principals}, 200)
 	case method == "GET" && (path == prefix || path == prefix+"/"):
-		return graphStaticResponse("index.html", prefix), nil
+		return h.staticResponse("index.html"), nil
 	case method == "GET" && path == prefix+"/api/v1/status":
 		return graphJSON(map[string]any{"schema_version": 1, "enabled": true, "warning": "Unauthenticated visual debugger; trusted networks only.", "route_prefix": prefix}, 200)
 	case method == "GET" && path == prefix+"/api/v1/embeddings/status":
@@ -240,7 +241,7 @@ func (h GraphHTTP) Handle(ctx context.Context, method, path string, headers map[
 		}
 	}
 	if method == "GET" && strings.HasPrefix(path, prefix+"/assets/") {
-		return graphStaticResponse(strings.TrimPrefix(path, prefix+"/assets/"), prefix), nil
+		return h.staticResponse(strings.TrimPrefix(path, prefix+"/assets/")), nil
 	}
 	return graphNotFound(), nil
 }

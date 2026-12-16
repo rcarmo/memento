@@ -8,7 +8,7 @@ endif
 TOOLS_DIR := $(shell bash ../tools/project-env.sh --print-tools)
 export BUILD_ROOT TOOLS_DIR
 GO ?= go
-GOTOOLCHAIN ?= go1.26.11
+GOTOOLCHAIN ?= go1.26.12
 export GOTOOLCHAIN
 STATICCHECK_VERSION ?= v0.8.2
 GOVULNCHECK_VERSION ?= v1.10.0

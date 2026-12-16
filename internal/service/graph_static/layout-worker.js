@@ -16,6 +16,12 @@ self.onmessage = ({ data }) => {
     if(!degrees.has(kind))degrees.set(kind,positions.map(()=>0));
     if((forces[kind]??0.06)>0){degrees.get(kind)[edge.si]++;degrees.get(kind)[edge.ti]++;}
   });
+  // Degree and force settings are constant over this generation.
+  for (const edge of links) {
+    const kind = edge.kind || "explicit", degree = degrees.get(kind);
+    edge.strength = Math.max(0,forces[kind] ?? .06) / Math.sqrt(Math.max(degree[edge.si],degree[edge.ti],1));
+    edge.desired = (forces.distance ?? 3) * (kind === "semantic_similarity" ? .8 : kind === "explicit" ? 1 : 1.2);
+  }
   let quietSteps = 0;
   let step = 0;
 
@@ -28,11 +34,7 @@ self.onmessage = ({ data }) => {
         const a = positions[edge.si], b = positions[edge.ti];
         const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
         const distance = Math.hypot(dx, dy, dz) || 0.001;
-        const kind = edge.kind || "explicit";
-        const degree=degrees.get(kind);
-        const strength = Math.max(0, forces[kind] ?? 0.06) / Math.sqrt(Math.max(degree[edge.si], degree[edge.ti], 1));
-        const desired = (forces.distance ?? 3) * (kind === "semantic_similarity" ? 0.8 : kind === "explicit" ? 1 : 1.2);
-        const pull = (distance - desired) * strength / distance;
+        const pull = (distance-edge.desired)*edge.strength/distance;
         velocity[edge.si].x += dx * pull; velocity[edge.si].y += dy * pull; velocity[edge.si].z += dz * pull;
         velocity[edge.ti].x -= dx * pull; velocity[edge.ti].y -= dy * pull; velocity[edge.ti].z -= dz * pull;
       }
@@ -63,7 +65,14 @@ self.onmessage = ({ data }) => {
       quietSteps = movement < 0.001 ? quietSteps + 1 : 0;
     }
     const settled = quietSteps >= 30;
-    self.postMessage({ type: "positions", layoutId, positions, settled, movement, step, progress: settled ? 1 : 0 });
+    // Stable node order is guaranteed by layoutId. Transfer a snapshot, not
+    // the solver's live coordinates, and retain double precision in both.
+    const xyz = new Float64Array(positions.length*3);
+    for (let i=0; i<positions.length; i++) {
+      const p=positions[i];
+      xyz[i*3]=p.x; xyz[i*3+1]=p.y; xyz[i*3+2]=p.z;
+    }
+    self.postMessage({type:"positions",layoutId,positions:xyz,settled,movement,step},[xyz.buffer]);
     if (!settled) setTimeout(tick, 16);
   }
   tick();

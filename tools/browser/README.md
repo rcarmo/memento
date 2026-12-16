@@ -1,10 +1,10 @@
-# Reproduce the graph and admin tests
+# Reproduce the browser tests
 
 The browser tests start an isolated Go service on a loopback port with 120 fixed concepts, a trash concept, synthetic embeddings and disposable administrator credentials. They need no NAS, production token, model download or running Memento instance. Every invocation creates fresh repository/SQLite state and a separate artifact directory.
 
 ## Run from a clean checkout
 
-Use Go 1.26.6, Node 22.23.1, npm 10 and Make. Playwright 1.61.0 and its dependencies are pinned in `package-lock.json`; use the browsers downloaded by that version, not a system Chromium override.
+Use Go 1.26.12, Node 22.23.1, npm 10 and Make. Playwright 1.61.0 and its dependencies are pinned in `package-lock.json`; use the browsers downloaded by that version, not a system Chromium override.
 
 ```sh
 # Install locked npm dependencies and matching Chromium/WebKit builds.
@@ -39,13 +39,8 @@ Chromium and WebKit fail when WebGL2 is unavailable. Firefox can be installed wi
 - SIGINT/SIGTERM close the browser and ask the Go fixture to stop. A process-group termination fallback handles an unresponsive fixture.
 - Required browser failures and setup failures return nonzero. A passing later run cannot overwrite evidence from an earlier run.
 
-Artifacts appear under `build/ui-audit/<engine>/run-*/`: `results.json`, `environment.json`, `server.log`, sample screenshots and exports. Failures include a screenshot, page text and a Playwright trace when the context is still available. Environment metadata records Node/browser versions and the dependency-lock digest. CI uploads all runs, including failures.
+The audit prints its directory under `$MEMENTO_RUN_ROOT/ui-<engine>-<id>/`. `results.json` lists the cases and `environment.json` records the browser and tool versions. For a failed case, open the trace from the printed directory (if available) with `tools/browser/node_modules/.bin/playwright show-trace <trace.zip>`. Delete the run's disposable files after inspecting them. CI publishes only the case results and version information.
 
-```sh
-cd tools/browser
-npx --no-install playwright show-trace ../../build/ui-audit/chromium/run-<id>/failure-<n>-trace.zip
-```
-
-The [UX inventory](../../docs/ux-feature-inventory.md) maps 25 Gherkin scenarios to existing evidence. `make ux-check` rejects missing/duplicate scenarios, renamed browser cases, missing Go tests and broken evidence paths. It validates bindings; it does not execute Gherkin steps. Partial and documented-only scenarios remain labelled as coverage gaps.
+The [UX inventory](../../docs/ux-feature-inventory.md) maps 28 Gherkin scenarios to existing evidence. `make ux-check` rejects missing/duplicate scenarios, renamed browser cases, missing Go tests and broken evidence paths. It validates bindings; it does not execute Gherkin steps. Partial and documented-only scenarios remain labelled as coverage gaps.
 
 `live-diagnostics-probe.mjs` is a separate opt-in production observation tool. It is not invoked by the reproducible suite.

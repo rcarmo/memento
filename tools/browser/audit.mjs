@@ -1,20 +1,23 @@
 import "../project-env.mjs";
 import { chromium, firefox, webkit } from 'playwright';
 import { spawn } from 'node:child_process';
-import { readFile, writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { auditAdminDirectory } from './admin-audit.mjs';
+import { auditEditor } from './editor-audit.mjs';
+import { auditDense, auditFiltering } from './graph-audit.mjs';
+import { auditNavigation } from './navigation-audit.mjs';
 import { auditDiagnostics } from './diagnostics-audit.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const engine=process.env.UI_BROWSER||'chromium';
 if (!['chromium','webkit','firefox'].includes(engine)) throw new Error('UI_BROWSER must be chromium, webkit or firefox');
-const parent=path.join(root,'build/ui-audit',engine);await mkdir(parent,{recursive:true});
 // Readiness files, exports, logs and screenshots belong to this invocation only.
-const output=await mkdtemp(path.join(parent,'run-'));
+const output=await mkdtemp(path.join(process.env.MEMENTO_RUN_ROOT,`ui-${engine}-`));
 const ready=path.join(output,'ready');
-const child=spawn('bash',[path.join(root,'tools/test-profile.sh'),'./internal/service','--','-run','^TestUIAuditServer$','-v','-timeout=14m'],{cwd:root,env:{...process.env,CGO_ENABLED:'0',GOTOOLCHAIN:'go1.26.11',MEMENTO_UI_AUDIT_READY:ready},detached:process.platform!=='win32',stdio:['ignore','pipe','pipe']});
+const child=spawn('bash',[path.join(root,'tools/test-profile.sh'),'./internal/service','--','-run','^TestUIAuditServer$','-v','-timeout=14m'],{cwd:root,env:{...process.env,CGO_ENABLED:'0',GOTOOLCHAIN:'go1.26.12',MEMENTO_UI_AUDIT_READY:ready},detached:process.platform!=='win32',stdio:['ignore','pipe','pipe']});
 let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
 let exited=false;const exit=new Promise(resolve=>{child.on('error',error=>{logs+=error.stack;exited=true;resolve(-1)});child.on('exit',code=>{exited=true;resolve(code)})});
 let browser,base,webgl2,stopping;const results=[];const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -40,13 +43,13 @@ try {
  if(process.env.UI_LIFECYCLE_ONLY==='1'){while(!stopping)await delay(50);throw new Error('Lifecycle-only audit interrupted')}
  browser=await ({chromium,firefox,webkit}[engine]).launch({headless:true,...(engine==='chromium'?{args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{})});
  const lock=await readFile(path.join(root,'tools/browser/package-lock.json'));
- await writeFile(path.join(output,'environment.json'),JSON.stringify({engine,browserVersion:browser.version(),node:process.version,platform:process.platform,arch:process.arch,goToolchain:'go1.26.11',lockSHA256:createHash('sha256').update(lock).digest('hex')},null,2));
+ await writeFile(path.join(output,'environment.json'),JSON.stringify({engine,browserVersion:browser.version(),node:process.version,platform:process.platform,arch:process.arch,goToolchain:'go1.26.12',lockSHA256:createHash('sha256').update(lock).digest('hex')},null,2));
  const probe=await browser.newPage();webgl2=await probe.evaluate(()=>!!document.createElement('canvas').getContext('webgl2'));await probe.close();
  // Chromium/WebKit are required gates. Firefox is explicitly fallback/admin only.
  if(!webgl2&&engine!=='firefox')throw new Error(engine+' requires WebGL2; graph cases must not silently skip');
  async function check(name,fn){
   if(stopping)throw new Error('Browser audit interrupted');
-  if(!webgl2&&!/WebGL unavailable|real admin authentication|admin buttons/.test(name)){results.push({name,status:'not_run',reason:engine+' headless environment has no WebGL2'});return}
+  if(!webgl2&&!/WebGL unavailable|real editor|real admin authentication|admin buttons/.test(name)){results.push({name,status:'not_run',reason:engine+' headless environment has no WebGL2'});return}
   const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true,locale:'en-GB',timezoneId:'UTC',colorScheme:'dark'});
   await context.tracing.start({screenshots:true,snapshots:true,sources:true});
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -64,11 +67,13 @@ try {
  const stop=async page=>page.evaluate(()=>{const s=window.__mementoGraphScene;s.worker.postMessage({type:'stop'});s.layoutId++;s.cancelFocus()});
  const waitNodes=async(page,n)=>page.waitForFunction(n=>window.__mementoGraphScene.nodes.length===n,n);
  const fixtureNode=(id,n=0)=>({id,path:'/projects/'+id+'.md',title:'Fixture '+id,type:'project',status:'active',tags:['audit'],namespace:'/projects/',combined_bytes:100+n,coarse_position:{x:n*2,y:0,z:0},embedding:{status:'ready'},anomaly_ids:[]});
+ await check('shared section navigation, history, locked states and narrow layouts', page => auditNavigation(page,base));
  await check('real Go startup, filtering, metrics, semantics, forces and viewport',async(page)=>{
   await graph(page);assert.equal(await nodes(page),120);assert.ok(await page.locator('.cluster-label').count()>=3);
   await page.locator('.controls label').filter({hasText:/^Type/}).locator('select').selectOption('skill');await waitNodes(page,40);await page.locator('.controls label').filter({hasText:/^Type/}).locator('select').selectOption('all');await waitNodes(page,120);
   for(const metric of ['markdown_bytes','asset_bytes','explicit_in_degree','explicit_out_degree','combined_bytes']){await page.locator('.controls label').filter({hasText:/^Size/}).locator('select').selectOption(metric);await page.waitForFunction(m=>window.__mementoGraphScene.settings.sizeMetric===m,metric)}
   await page.getByLabel('Show semantic layer',{exact:true}).check();await page.waitForFunction(()=>window.__mementoGraphScene.edges.some(e=>e.kind==='semantic_similarity'));
+  assert.ok(await scene(page,()=>window.__mementoGraphScene.edgeGroup.children.some(line=>line.material.isLineDashedMaterial && line.geometry.getAttribute('lineDistance')?.count>0)));
   await page.getByText('Forces',{exact:true}).click();const force=page.locator('label.slider').filter({hasText:/^explicit /}).locator('input');await force.fill('0.12');await force.dispatchEvent('input');await page.waitForFunction(()=>window.__mementoGraphScene.settings.forces.explicit===.12);
   await page.getByRole('button',{name:'Reset forces'}).click();await page.waitForFunction(()=>window.__mementoGraphScene.settings.forces.explicit===.06);
   const id=await scene(page,()=>window.__mementoGraphScene.layoutId);await page.locator('label.slider').filter({hasText:'Semantic opacity'}).locator('input').fill('0.2');await page.waitForFunction(()=>window.__mementoGraphScene.settings.semanticAlpha===.2);assert.equal(await scene(page,()=>window.__mementoGraphScene.layoutId),id);
@@ -106,13 +111,17 @@ try {
   await page.goto(base+'/graph');await waitNodes(page,1);assert.ok(await page.locator('.controls label').filter({hasText:/^Size/}).locator('select').locator('option[value=member_count]').count());assert.equal(await page.getByRole('button',{name:'Refresh visible',exact:true}).isDisabled(),true);
   await select(page);await waitNodes(page,2);await page.locator('.inspector summary').filter({hasText:'Cluster members (2)'}).waitFor();assert.equal(await page.locator('.controls label').filter({hasText:/^Size/}).locator('select').locator('option[value=member_count]').count(),0);
  });
+ await check('local matches, filters, layer provenance, scope and Back',async page=>{
+  await graph(page);await auditFiltering(page);
+ });
  await check('large graph Points picking/hover and pinch/cancel never selects',async(page)=>{
   await graph(page);await stop(page);
-  await page.evaluate(()=>{const s=window.__mementoGraphScene;const template=s.nodes[0];const nodes=Array.from({length:1001},(_,i)=>({...template,id:'large-'+i,title:'Large '+i,namespace:'',coarse_position:{x:i?30+i:0,y:0,z:0}}));s.setGraph(nodes,[],{forces:{repulsion:0,explicit:0}});s.worker.postMessage({type:'stop'});s.layoutId++;s.yaw=0;s.pitch=0;s.distance=16;s.target.set(0,0,0)});
-  await rendered(page);const box=await page.locator('canvas').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.locator('.node-label').waitFor({state:'visible'});assert.equal(await page.locator('.node-label').innerText(),'Large 0');
-  // Replace selection callback only for gesture isolation; picking still uses real Three raycasts.
+  const {clientX,clientY}=await auditDense(page);
+  await page.mouse.move(clientX,clientY);
+  await page.locator('.node-label').waitFor({state:'visible'});
+  assert.equal(await page.locator('.node-label').innerText(),'Large 0');
   await page.evaluate(()=>{const s=window.__mementoGraphScene;s.callbacks.select=n=>{window.auditPicked=n?.id;window.auditPicks=(window.auditPicks||0)+1}});
-  await page.mouse.click(box.x+box.width/2,box.y+box.height/2);assert.equal(await page.evaluate(()=>window.auditPicked),'large-0');
+  await page.mouse.click(clientX,clientY);assert.equal(await page.evaluate(()=>window.auditPicked),'dense-0');
   await page.evaluate(()=>{const s=window.__mementoGraphScene,c=s.canvas;c.setPointerCapture=()=>{};const ev=(type,id,x)=>c.dispatchEvent(new PointerEvent(type,{pointerId:id,clientX:x,clientY:200,pointerType:'touch'}));window.auditPicks=0;ev('pointerdown',1,100);ev('pointerdown',2,200);ev('pointermove',2,240);ev('pointerup',2,240);ev('pointerup',1,100);ev('pointerdown',3,100);ev('pointercancel',3,100);ev('pointerup',3,100)});
   assert.equal(await page.evaluate(()=>window.auditPicks),0);assert.equal(await scene(page,()=>window.__mementoGraphScene.pointers.size),0);
  });
@@ -170,15 +179,17 @@ try {
   await page.getByRole('button',{name:'Create',exact:true}).click();await page.locator('#name').fill('ui-buttons');await page.locator('#create').click();await page.locator('#secret').waitFor({state:'visible'});const secret=await page.locator('#secretValue').innerText();
   await page.locator('#copy').click();assert.ok((await page.evaluate(()=>navigator.clipboard.readText())).includes(secret));
   await page.keyboard.press('Escape');await page.waitForFunction(()=>document.querySelector('#secretValue').textContent==='');
-  await page.getByRole('button',{name:'Principals',exact:true}).click();
+  await page.locator('[data-view=principals][aria-current=page]').waitFor();
   const card=()=>page.locator('#content article').filter({has:page.locator('strong').filter({hasText:/^ui-buttons$/})});await card().waitFor();
   for(const action of ['Disable','Enable']){page.once('dialog',d=>d.accept());await card().getByRole('button',{name:action,exact:true}).click();await card().getByRole('button',{name:action==='Disable'?'Enable':'Disable',exact:true}).waitFor()}
-  const prompts=['reader','/projects/',''];const onPrompt=async d=>d.accept(prompts.shift());page.on('dialog',onPrompt);const updated=page.waitForResponse(r=>r.url().endsWith('/admin/api/principals/ui-buttons/update')&&r.request().method()==='POST');await card().getByRole('button',{name:'Edit access'}).click();assert.equal((await updated).status(),200);page.off('dialog',onPrompt);assert.equal(prompts.length,0);
+  await card().getByRole('button',{name:'Edit access'}).click();await page.getByLabel('Read grant for /projects/',{exact:true}).check();
+  const updated=page.waitForResponse(r=>r.url().endsWith('/admin/api/namespaces')&&r.request().method()==='POST');await page.locator('#savePolicy').click();assert.equal((await updated).status(),200);await card().getByText('/projects/',{exact:true}).waitFor();
   await page.route('**/admin/api/principals/ui-buttons/rotate',r=>r.fulfill({status:400,json:{error:'fixture rotate blocked'}}));page.once('dialog',d=>d.accept());await card().getByRole('button',{name:'Rotate credential'}).click();await page.locator('#actionError').filter({hasText:'fixture rotate blocked'}).waitFor();await page.unroute('**/admin/api/principals/ui-buttons/rotate');
   page.once('dialog',d=>d.accept());await card().getByRole('button',{name:'Rotate credential'}).click();await page.locator('#secret').waitFor({state:'visible'});assert.notEqual(await page.locator('#secretValue').innerText(),secret);await page.locator('#closeSecret').click();
   const renameDialogs=d=>d.accept(d.type()==='prompt'?'ui-renamed':undefined);page.on('dialog',renameDialogs);await card().getByRole('button',{name:'Rename',exact:true}).click();await page.locator('#content strong').filter({hasText:/^ui-renamed$/}).waitFor();page.off('dialog',renameDialogs);
   let release,finished,started;const held=new Promise(r=>release=r),handled=new Promise(r=>finished=r),requested=new Promise(r=>started=r);await page.route('**/admin/api/activity',async r=>{started();await held;await r.continue().catch(()=>{});finished()});await page.getByRole('button',{name:'Activity',exact:true}).click();await requested;await page.locator('#lock').click();release();await handled;await rendered(page);assert.equal(await page.locator('#content').innerText(),'');assert.equal(await page.locator('#secretValue').innerText(),'');
  });
+ await check('namespace grants, credential replacement and scoped graph links', page => auditAdminDirectory(page, base));
  await check('search reply cannot repopulate results after changing principal',async(page)=>{
   await graph(page);let release;const held=new Promise(r=>release=r);let started,finished;const requested=new Promise(r=>started=r),handled=new Promise(r=>finished=r);
   await page.route('**/graph/api/v1/search',async r=>{started();await held;await r.fulfill({json:{results:[{id:'private',path:'/private/leak.md',title:'Private leak'}]}}).catch(()=>{});finished()});
@@ -189,16 +200,19 @@ try {
   let completed=0;await page.route('**/graph/api/v1/embeddings/status',r=>r.fulfill({json:{available:true,alive:true,completed,embedding_revision:'partial'}}));
   await graph(page);await page.getByLabel('Show semantic layer',{exact:true}).check();await page.locator('.controls label').filter({hasText:/^Type/}).locator('select').selectOption('skill');await waitNodes(page,40);completed=1;
   const reload=page.waitForResponse(r=>r.url().endsWith('/api/v1/overview'));await page.clock.fastForward(15001);await reload;await waitNodes(page,40);assert.equal(await page.getByLabel('Show semantic layer',{exact:true}).isChecked(),true);await page.waitForFunction(()=>window.__mementoGraphScene.edges.some(e=>e.kind==='semantic_similarity'));
+  assert.ok(await scene(page,()=>window.__mementoGraphScene.edgeGroup.children.some(line=>line.material.isLineDashedMaterial && line.geometry.getAttribute('lineDistance')?.count>0)));
  });
  await check('diagnostic scope, target navigation, retry, versions and alignment',async(page)=>{await page.clock.install();await graph(page);await auditDiagnostics(page)});
  await check('API failure, retry and error dismissal',async(page)=>{
   await page.route('**/graph/api/v1/overview',r=>r.fulfill({status:500,json:{error:'snapshot offline'}}));await page.goto(base+'/graph');await page.locator('.toast-error').filter({hasText:'snapshot offline'}).waitFor();await page.locator('.toast-error').click();assert.equal(await page.locator('.toast-error').count(),0);await page.unroute('**/graph/api/v1/overview');await page.getByRole('button',{name:'Overview',exact:true}).click();await waitNodes(page,120);
  });
+ // Publication advances Git and invalidates the synthetic embeddings. Run it last.
+ await check('real editor permissions, syntax highlighting, proposal review and publication', page => auditEditor(page, base));
  console.log(JSON.stringify({passed:results.filter(r=>r.status==='passed').length,failed:results.filter(r=>r.status==='failed').length,notRun:results.filter(r=>r.status==='not_run').length}));
  if(results.some(r=>r.status==='failed'))process.exitCode=1;
  }catch(error){results.push({name:'audit setup/runtime',status:'failed',error:error.stack});console.error(error);process.exitCode=1}
 finally{
  await shutdown();
  await writeFile(path.join(output,'results.json'),JSON.stringify({engine,webgl2,base,results},null,2));
- console.log('UI artifacts: '+path.relative(root,output));
+ console.log('UI artifacts: '+output);
 }

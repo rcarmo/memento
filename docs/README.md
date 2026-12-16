@@ -23,6 +23,7 @@ The [pure-Go port index](go-port/README.md) documents the completed CGO-free dae
 | Discover tools, search and read | [Agent read workflow](agent-workflows.md#discover-search-and-read) |
 | Compare local documents with shared concepts | [Inventory and comparison](agent-workflows.md#compare-local-and-shared-content) |
 | Chain operations with saved values | [Execute plans](agent-workflows.md#chain-operations-with-saved-results) |
+| Edit Markdown or manage proposals in a browser | [Editor and review queue](proposals.md#use-the-editor-and-review-queue) |
 | Submit a change and inspect the result | [Proposal submission](proposals.md#submit-and-review) |
 | Approve, reject or request changes | [Review decisions](proposals.md#choose-a-review-decision) |
 | Correct and refile a proposal | [Refile-corrected-content](proposals.md#refile-corrected-content) |

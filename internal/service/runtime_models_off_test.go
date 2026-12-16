@@ -140,6 +140,12 @@ func TestModelsOffRuntimeHTTPHooks(t *testing.T) {
 		_ = response.Body.Close()
 		return response.StatusCode
 	}
+	if status := request("GET", "/editor", "", nil); status != 200 {
+		t.Fatal(status)
+	}
+	if status := request("POST", "/editor/api/files", "", []byte("{}")); status != 401 {
+		t.Fatal(status)
+	}
 	if status := request("GET", "/admin", "", nil); status != 503 {
 		t.Fatal(status)
 	}
