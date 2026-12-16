@@ -31,8 +31,9 @@ Feature: Navigation, Markdown editing and proposal review
 
   @ux-editor-003
   Scenario: One human admin token works across Editor, Proposals and Admin
-    Given an administrator issues the human token once
-    When the operator uses it in Editor, Proposals and Admin
-    Then the stored roles and namespace grants determine access
+    Given LAN setup is enabled and no human administrator exists
+    When the operator claims the human token without an existing administrator token
+    Then setup closes and the token is shown only once
+    And the stored roles and namespace grants determine access to Editor, Proposals and Admin
     And there is no separate password, cookie or browser storage
     And rotation invalidates only the old human token

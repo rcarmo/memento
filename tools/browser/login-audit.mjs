@@ -18,12 +18,18 @@ export async function auditLogin(page, base) {
     assert.equal(await page.textContent('#secretValue'), '');
     return value;
   };
-  await signIn('/admin', 'ui-admin-token');
+  await page.goto(base + '/admin');
+  assert.equal((await page.request.get(base + '/admin/api/principals')).status(), 401);
   page.once('dialog', d => d.accept());
-  await page.getByRole('button', { name: 'Create human token' }).click();
+  await page.getByRole('button', { name: 'Claim human token' }).click();
   const human = await reveal();
-  await page.locator('[data-principal="human-admin"]').waitFor();
-  await page.click('#lock');
+  assert.ok(await page.locator('#humanSetup').isHidden());
+  // The token is not silently loaded into an authenticated session.
+  assert.ok(await page.locator('#locked').isVisible());
+  await page.reload();
+  const setup = await page.request.get(base + '/admin/api/setup');
+  assert.equal((await setup.json()).available, false);
+  assert.ok(await page.locator('#humanSetup').isHidden());
   await signIn('/editor#path=%2Fprojects%2Fnode-003.md', human);
   await page.locator('#review').waitFor();
   assert.equal(await page.textContent('#identity'), 'human-admin');

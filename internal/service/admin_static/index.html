@@ -19,6 +19,10 @@
         <label>Admin token<input id="token" type="password" autocomplete="off" required></label>
         <button id="login">Open access manager</button>
       </form>
+      <form id="humanSetup" hidden>
+        <p>LAN setup is enabled. Claim the first human admin token for Editor, Proposals and Admin.</p>
+        <button id="claimHumanToken">Claim human token</button>
+      </form>
       <p id="loginError" class="warn" role="alert"></p>
     </section>
     <section id="app" hidden>

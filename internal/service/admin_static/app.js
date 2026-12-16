@@ -17,6 +17,7 @@ const presets = {
 
 let session = null;
 let busy = false;
+let setupRequest = null;
 let directory = null;
 let policyDraft = null;
 let returnTo = null;
@@ -89,11 +90,13 @@ function run(task) {
   };
 }
 function lock(message = '') {
+  setupRequest?.abort();
+  setupRequest = null;
   session?.abort.abort();
   session = directory = policyDraft = returnTo = null;
   busy = false;
   $('#token').value = '';
-  $('#login').disabled = false;
+  $('#login').disabled = $('#claimHumanToken').disabled = false;
   $('#lock').hidden = $('#app').hidden = true;
   $('#locked').hidden = false;
   $('#loginError').textContent = message;
@@ -109,7 +112,7 @@ $('#lock').onclick = () => lock();
 window.addEventListener('pagehide', () => lock());
 $('#signIn').onsubmit = async event => {
   event.preventDefault();
-  if (session) return;
+  if (session || setupRequest) return;
   const owner = { bearer: $('#token').value.trim(), abort: new AbortController() };
   session = owner;
   $('#token').value = '';
@@ -123,6 +126,38 @@ $('#signIn').onsubmit = async event => {
     $('#lock').hidden = $('#app').hidden = false;
   } catch (error) {
     if (session === owner) lock(error.message);
+  }
+};
+
+const setupForm = $('#humanSetup');
+async function setupFetch(method, signal) {
+  return fetch('/admin/api/setup', { method, signal, cache: 'no-store', credentials: 'omit', redirect: 'error' });
+}
+setupFetch('GET').then(async response => {
+  if (response.ok && (await response.json()).available) setupForm.hidden = false;
+}).catch(() => {}); // Normal bearer sign-in remains available if setup is off or unreachable.
+setupForm.onsubmit = async event => {
+  event.preventDefault();
+  if (setupForm.hidden || setupRequest || session || !confirm('Claim the human admin token for this instance? Save it when it appears; it will only be shown once.')) return;
+  const owner = new AbortController();
+  setupRequest = owner;
+  $('#login').disabled = $('#claimHumanToken').disabled = true;
+  $('#loginError').textContent = '';
+  try {
+    const response = await setupFetch('POST', owner.signal);
+    const data = await response.json().catch(() => ({}));
+    if (setupRequest !== owner) return;
+    if (response.status === 409 || response.status === 404) setupForm.hidden = true;
+    if (!response.ok || !data.credential) throw new Error(data.error || 'Could not claim the human token. Reload Admin and check whether setup is still available.');
+    setupForm.hidden = true;
+    showSecret(human, data.credential, null);
+  } catch (error) {
+    if (setupRequest === owner) $('#loginError').textContent = error.message;
+  } finally {
+    if (setupRequest === owner) {
+      setupRequest = null;
+      $('#login').disabled = $('#claimHumanToken').disabled = false;
+    }
   }
 };
 

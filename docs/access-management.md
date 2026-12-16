@@ -67,7 +67,11 @@ Every write prefix must be inside a readable prefix. Broad root access and `admi
 
 ### One human admin token
 
-Sign in to **Admin** with an existing administrator token. Under **Principals**, choose **Create human token** and review the grants before confirming. Save the token when it appears. Enter that same token in **Editor**, **Proposals** or **Admin**. Leave transport configuration to the deployment. No username, password or cookie is involved.
+If you don't have an administrator token, set `MEMENTO_LAN_SETUP=1` in the daemon environment (or in the env file passed to `--env-file`) and restart. Managed access must be enabled. Only turn this on on a trusted LAN: the first person who reaches **Admin** from the LAN can claim the token. If you use a reverse proxy, restrict access at the proxy before enabling setup. Memento checks the direct connection's peer, not forwarding headers.
+
+In **Admin**, choose **Claim human token**. Save the token when it appears, then use it to sign in to **Editor**, **Proposals** or **Admin**. The first successful claim closes setup, including after a restart. Remove the environment setting once you have signed in. If `human-admin` already exists, use an existing administrator to manage the token; LAN setup will not replace, re-enable or overwrite that principal.
+
+If you already have an administrator token, the existing **Principals → Create human token** path works without enabling LAN setup.
 
 `human-admin` is a normal managed principal using the Administrator preset. The name confers no privileges. Use **Manage human token** to review or edit its grants, rotate a lost token or revoke it. Rotation invalidates the previous token immediately. Keep it separate from agent credentials: it is an administrator bearer, not a browser-only secret.
 

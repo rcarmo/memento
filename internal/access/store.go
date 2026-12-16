@@ -316,15 +316,8 @@ func (s *Store) Create(ctx context.Context, actor, name string, roles, reads, wr
 	if err != nil {
 		return ManagedPrincipal{}, "", err
 	}
-	now := s.timestamp()
 	err = s.transaction(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO access_principals VALUES(?,?,?,?,1,0,0,?,?)", name, stringsJSON(roles), stringsJSON(reads), stringsJSON(writes), now, now); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO access_credentials VALUES(?,?,?,NULL)", name, digest(s.verifier, token), now); err != nil {
-			return err
-		}
-		return s.audit(ctx, tx, actor, "principal.create", name, map[string]any{"roles": roles, "read_prefixes": reads, "write_prefixes": writes})
+		return s.insertPrincipal(ctx, tx, actor, "principal.create", name, roles, reads, writes, token)
 	})
 	if integrity(err) {
 		err = accessError("principal already exists")
@@ -338,6 +331,17 @@ func (s *Store) Create(ctx context.Context, actor, name string, roles, reads, wr
 	}
 	return principal, token, nil
 }
+func (s *Store) insertPrincipal(ctx context.Context, tx *sql.Tx, actor, action, name string, roles, reads, writes []string, token string) error {
+	now := s.timestamp()
+	if _, err := tx.ExecContext(ctx, "INSERT INTO access_principals VALUES(?,?,?,?,1,0,0,?,?)", name, stringsJSON(roles), stringsJSON(reads), stringsJSON(writes), now, now); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO access_credentials VALUES(?,?,?,NULL)", name, digest(s.verifier, token), now); err != nil {
+		return err
+	}
+	return s.audit(ctx, tx, actor, action, name, map[string]any{"roles": roles, "read_prefixes": reads, "write_prefixes": writes})
+}
+
 func (s *Store) Update(ctx context.Context, actor, name string, roles, reads, writes []string) (ManagedPrincipal, error) {
 	roles, reads, writes, err := validatePolicy(name, roles, reads, writes)
 	if err != nil {

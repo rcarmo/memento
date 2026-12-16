@@ -28,6 +28,7 @@ type adminStore interface {
 type AdminHTTP struct {
 	navigation            uiNavigation
 	Store                 adminStore
+	HumanSetup            humanSetup
 	ProtectedReadPrefixes []string
 }
 
@@ -176,7 +177,7 @@ func (h AdminHTTP) principalAction(ctx context.Context, actor, path string, payl
 		return map[string]any{"error": "not found"}, nil
 	}
 }
-func (h AdminHTTP) Handle(ctx context.Context, method, path string, headers map[string]string, body []byte, _ string) (*umcp.HTTPResponse, error) {
+func (h AdminHTTP) Handle(ctx context.Context, method, path string, headers map[string]string, body []byte, peer string) (*umcp.HTTPResponse, error) {
 	if path != adminRoutePrefix && !strings.HasPrefix(path, adminRoutePrefix+"/") {
 		return nil, nil
 	}
@@ -190,6 +191,9 @@ func (h AdminHTTP) Handle(ctx context.Context, method, path string, headers map[
 		return h.staticResponse(strings.TrimPrefix(path, adminRoutePrefix+"/")), nil
 	case !strings.HasPrefix(path, adminRoutePrefix+"/api/"):
 		return adminError("not found", 404)
+	}
+	if path == humanSetupRoute {
+		return h.setup(ctx, method, headers, body, peer)
 	}
 	actor, err := h.authenticate(ctx, headers)
 	if err != nil {

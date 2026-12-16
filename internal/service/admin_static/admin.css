@@ -36,7 +36,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: #66cbb3; vertica
 .muted { color: var(--muted) }
 .warn { color: #ffcc85 }
 #locked { max-width: 400px; margin: min(12vh, 85px) auto 0; padding: 26px }
-#login { width: 100% }
+#login, #claimHumanToken { width: 100% }
+#humanSetup { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 10px }
 #loginError:empty, #policyError:empty, #copyResult:empty { display: none }
 #principalChooser, #namespaceChooser { width: min(100%, 420px) }
 .table-scroll { overflow: auto }

@@ -387,6 +387,9 @@ func buildModelsOffRuntime(ctx context.Context, config RuntimeConfig, options Mo
 	adminHTTP := AdminHTTP{navigation: navigation, ProtectedReadPrefixes: config.Authorization.ProtectedReadPrefixes}
 	if managed != nil {
 		adminHTTP.Store = managed
+		if setup, _ := ops.lookupEnv("MEMENTO_LAN_SETUP"); setup == "1" {
+			adminHTTP.HumanSetup = managed
+		}
 	}
 	runtime.HTTPHooks.Route = func(ctx context.Context, method, path string, headers map[string]string, body []byte, peer string) (*umcp.HTTPResponse, error) {
 		if path == "/editor" || strings.HasPrefix(path, "/editor/") {

@@ -690,6 +690,14 @@
       ],
       "go_tests": [
         {
+          "file": "internal/service/admin_setup_test.go",
+          "name": "TestAdminLANSetup"
+        },
+        {
+          "file": "internal/access/human_setup_test.go",
+          "name": "TestHumanSetupConcurrent"
+        },
+        {
           "file": "internal/service/admin_http_test.go",
           "name": "TestAdminHTTPHandleCRUDAndActivity"
         },
@@ -702,7 +710,7 @@
         "tools/browser/login-audit.mjs",
         "docs/access-management.md"
       ],
-      "notes": "Uses the existing managed bearer path. The token is shown once without an agent bundle, then rotated and checked separately from an ordinary reader."
+      "notes": "Checks a one-time claim from the locked Admin page. The token is shown once without an agent bundle, then rotated and checked separately from an ordinary reader."
     }
   ]
 }

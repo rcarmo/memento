@@ -24,6 +24,7 @@ func TestUIAuditServer(t *testing.T) {
 		t.Skip("browser fixture only")
 	}
 	t.Setenv("MEMENTO_ADMIN_MASTER_KEY", "isolated-browser-master")
+	t.Setenv("MEMENTO_LAN_SETUP", "1")
 	t.Setenv("UI_ADMIN_TOKEN", "ui-admin-token")
 	t.Setenv("UI_READER_TOKEN", "ui-reader-token")
 	t.Setenv("UI_WRITER_TOKEN", "ui-writer-token")
