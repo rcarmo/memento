@@ -86,4 +86,4 @@ During pre-release tests, capture CPU and heap/allocation behaviour, analyse hot
 - Preserve deterministic JSON, ordering, timestamps and error boundaries required by parity fixtures.
 - Do not weaken security, cancellation, resource, corruption or recovery behavior for speed.
 - Never use `git rebase`; merge/pull with `--no-rebase`.
-- Commit as `Rui Carmo <rui.carmo@gmail.com>` after configuring local and global identity.
+- Commit as `Rui Carmo <392683+rcarmo@users.noreply.github.com>` after configuring local and global identity.
