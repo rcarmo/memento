@@ -71,9 +71,13 @@ Skill concepts live under `/skills/`, have the `skill` tag and match the ZIP-roo
 
 The repository also ships an Agent Skills package at [`.agents/skills/memento/SKILL.md`](.agents/skills/memento/SKILL.md). It gives Pi, Piclaw and Codex agents a compact workflow for search, reads, inventory, manifest comparison, proposals, curation, namespaces, assets and retry reconciliation.
 
+## Browse and Review
+
+Use [Editor and Proposals](docs/proposals.md#use-the-editor-and-review-queue) to browse your readable Markdown, search its contents and preview related files while editing or reviewing. The Pierre tree and CodeMirror ship with the service. Full-text search uses SQLite; semantic search uses the configured local model. Drafts stay in the tab until you submit a proposal, and a curator applies approved changes separately.
+
 ## Visual Debugging
 
-The optional `/graph` surface helps humans inspect how memories are being created and managed. It shows explicit links, provenance, sizes, assets, proposals and index state in a 2.5D scene. Embedding similarity is a separately labelled, default-off layer: selected nodes reveal top semantic neighbours as amber segmented arcs with cosine/model metadata.
+The optional `/graph` shows links, provenance, sizes, assets, proposals and index state in a Three.js scene. Explicit links show direction. Embedding similarity is off by default; short dashes show semantic neighbours, with solid green links for the selected memory. Shared metadata has its own layer. Use **Fit matches** to frame a filtered graph and **Back** to return to the previous view.
 
 ![Memento visual debugger showing linked memories and the selected-memory inspector](docs/memento-graph-debugger.png)
 
@@ -83,7 +87,7 @@ The debugger is disabled by default and unauthenticated when enabled. It is mean
 
 Memento ships as a non-root, pure-Go multi-architecture container. Start with [`examples/config.v1.json`](examples/config.v1.json), set `MEMENTO_ADMIN_MASTER_KEY`, then use [`docs/operations.md`](docs/operations.md) for deployment, health checks, backup and recovery. [`docs/access-management.md`](docs/access-management.md) covers the dedicated admin/curator profile split, Piclaw and Pi MCP configuration, `/admin`, direct MCP access tools, one-time credentials and explicit container master-key rotation.
 
-The `main` branch is the verified pure-Go `v1.0.0` implementation for `ghcr.io/rcarmo/memento`. It builds static amd64-v1 and arm64 binaries and a non-root distroless image:
+[Memento 2.0](docs/releases/v2.0.0.md) builds static amd64-v1 and arm64 binaries and a non-root distroless image for `ghcr.io/rcarmo/memento`:
 
 ```bash
 python3 tools/prepare_runtime_models.py
@@ -94,13 +98,13 @@ make ui-test UI_REPEAT=2
 make performance
 make model-test
 make corpus-test
-make release-check MEMENTO_VERSION=1.0.0 SOURCE_DATE_EPOCH=0
-make go-container-contract MEMENTO_VERSION=1.0.0
+make release-check MEMENTO_VERSION=2.0.0 SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+make go-container-contract MEMENTO_VERSION=2.0.0
 ```
 
 The browser gate requires Node 22.23.1 and the locked Playwright dependencies. It runs against disposable local Go fixtures without production credentials or model files; [browser test instructions](tools/browser/README.md) cover setup, focused runs and failure artifacts.
 
-`memento-go` is the native daemon and maintenance CLI. `memento-embed-go` handles framed GTE requests; `memento-needle-go` handles one mapped Needle route per process; `memento-needle-model-go` builds the deterministic FP32 sidecar; and `memento-skill-import-go` installs recalled skill packs. The image also exposes `memento-embed` as the compatibility name expected by existing configuration. It preserves `/etc/memento/config.json`, `/var/lib/memento`, `/models`, port 8000, `/mcp`, graph/admin routes, authentication and response contracts. Existing repository and SQLite formats are opened directly and remain readable by the previous `0.5.9` image for rollback. Python/Rust executables and libraries are not retained as runtime compatibility shims.
+`memento-go` is the native daemon and maintenance CLI. `memento-embed-go` handles framed GTE requests; `memento-needle-go` handles one mapped Needle route per process; `memento-needle-model-go` builds the deterministic FP32 sidecar; and `memento-skill-import-go` installs recalled skill packs. The image also exposes `memento-embed` as the compatibility name expected by existing configuration. It preserves `/etc/memento/config.json`, `/var/lib/memento`, `/models`, port 8000, `/mcp`, graph/admin routes, authentication and response contracts. Existing repository and SQLite formats are opened directly. Keep the previous image digest and a checked state backup for rollback. Python/Rust executables and libraries are not retained as runtime compatibility shims.
 
 The DiskStation profile and its J3455 baseline constraints are in [`docs/diskstation.md`](docs/diskstation.md).
 

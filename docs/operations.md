@@ -15,6 +15,8 @@ This document covers Docker, Compose, systemd and reverse-proxy deployments. The
 * `memory_answer` is discoverable only when both `mcp.compact_answer_enabled` and `intelligent_tiers.deep_answers.enabled` are true. Enabling the compact tool without the deep-answer tier does not expose a half-configured answer path.
 * Allow query fallback across trust boundaries only when a slot explicitly sets `allow_cross_trust_boundary: true`. Proposal and Dream fallback stay off by default for a reason.
 
+For the browser workspace, expose `/editor` and `/admin` through the same HTTPS origin as `/mcp` and forward `Authorization` unchanged. Allow that origin in the service's HTTP configuration. Keep `/graph` on a trusted network if enabled; its principal selector is a diagnostic filter, not an authentication boundary. See [the editor guide](proposals.md#use-the-editor-and-review-queue) for role requirements.
+
 ## CLI
 
 The release entry point is `memento-go`:
@@ -187,7 +189,7 @@ Timer safety, as the files exist today:
 * [`deploy/diskstation.compose.yaml`](../deploy/diskstation.compose.yaml) is the live trusted-LAN profile; [`docs/diskstation.md`](diskstation.md) records its J3455 limits and update process. The latest live-state record is [`v1.0.0`](evidence/release-1.0.0.md); the earlier [`0.5.9` record](evidence/release-0.5.9.md) preserves the previous implementation baseline, and [`0.3.26`](evidence/release-0.3.26.md) retains the persistent-session/SSE checks and unresolved production PIDs-limit discrepancy.
 * [`compose.example.yaml`](../compose.example.yaml) is the local packaging reference.
 * [`deploy/systemd/`](../deploy/systemd/) contains lease-aware static-binary reference units that still need an operator-run parity exercise.
-* [`deploy/nginx/memento.conf`](../deploy/nginx/memento.conf) is a reverse-proxy reference for `/mcp`, `/admin`, `/graph` and asset staging. It preserves bearer/session headers, disables buffering for SSE and permits the configured 72 MiB request ceiling. TLS, origin policy and deployment-specific authentication remain operator responsibilities.
+* [`deploy/nginx/memento.conf`](../deploy/nginx/memento.conf) is a reverse-proxy reference for `/mcp`, `/editor`, `/admin`, `/graph` and asset staging. It preserves bearer/session headers, disables buffering for SSE and permits the configured 72 MiB request ceiling. TLS, origin policy and deployment-specific authentication remain operator responsibilities.
 
 ## Access operations
 

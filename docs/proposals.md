@@ -8,11 +8,15 @@ Operation names below are `memory_execute` operations. Use the corresponding dir
 
 ## Use the editor and review queue
 
-Open `/editor` to edit a Markdown body or `/editor/proposals` to review changes. Use HTTPS or a trusted loopback connection and sign in with your own bearer credential. A simulated graph identity grants no access. Each tab keeps its credential in memory. **Lock** clears the file, draft and queue from that tab. It cannot cancel an operation the server has already accepted.
+Open `/editor` to edit a Markdown body or `/editor/proposals` to review changes. Use HTTPS or a trusted loopback connection and sign in with your own bearer credential. A simulated graph identity grants no access. Each tab keeps its credential in memory. **Lock** clears the file tree, search results, saved previews, draft and queue from that tab. It cannot cancel an operation the server has already accepted.
 
 Use the top bar to switch between **Editor** and **Proposals**. Back and Forward work too. Your draft, reason for the change and unsent review comment stay in the tab. Opening **Graph** or **Admin** in the same tab ends the editor session. Open them in a separate tab if you need to keep a draft. A dimmed section is unavailable on this instance.
 
-The editor needs `reader`. Enter a directory ending in `/` or a full `.md` path. **YAML** shows the saved front matter, which is read-only. With `proposer` and write access, you can audit the saved file, review the diff and submit a proposal. CodeMirror runs locally. The editor sends the body to Memento for the diff and submission. It does not autosave.
+The editor needs `reader`. Expand a folder in the Pierre tree, use **Filter paths**, or enter a directory ending in `/` or a full `.md` path. The path filter works across the whole loaded tree. **YAML** shows the saved front matter, which is read-only. With `proposer` and write access, you can audit the saved file, review the diff and submit a proposal. CodeMirror runs locally. The editor sends the body to Memento for the diff and submission. It does not autosave.
+
+**Search files** searches all saved, indexed Markdown within your read grants, regardless of the folder shown in the tree. Use **Full text** for names or terms and **Semantic** for a topic described in your own words. Semantic results depend on the configured model and available embeddings. If the model is off, use full text. Use **Load more results** to continue the search. Ordinary tree and search views exclude Trash; enter `/trash/` explicitly to browse authorised archived files.
+
+**Related files** starts with the saved title, tags and description of the current file or a patch's target. It uses semantic search when available and full text otherwise. Selecting a result opens a read-only preview of the saved Markdown and YAML. Use **Results** or close the pane to return to the draft or proposal. **Open in editor** is a separate action and asks before discarding an unsent draft. Neither the search nor the preview sends draft text or a review comment.
 
 **Pending** lists submitted and approved proposals. Choose **All unresolved** to include requests for changes, conflicts and proposals that need a rebase. The search box filters loaded entries only. Use **Load older proposals** to search further back. The queue checks write access to every affected path. Authors see their own entries. Curators can also see other authors' entries within their grants.
 

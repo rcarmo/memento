@@ -4,6 +4,10 @@
 
 The optional visual debugger vendors [Three.js](https://threejs.org/) 0.180.0 and [Preact](https://preactjs.com/) 10.27.2, including Preact Hooks, under their MIT licences. Exact source URLs and SHA-256 digests are recorded in `internal/service/graph_static/vendor/manifest.json`; the combined licence text is embedded beside the browser modules in `LICENSES.md`.
 
+## Editor and proposals
+
+The editor vendors CodeMirror 5.65.21 (MIT) for Markdown, fenced code, YAML and diff highlighting. The file browser bundles Pierre Trees 1.3.0 (Apache-2.0) with Preact 11.0.0-beta.0 (MIT). Pierre's upstream notices cover the Headless Tree ideas and bundled file icons. The [vendor notice](../internal/service/editor_static/vendor/NOTICE.txt) records source archives, integrity values and the bundle command; both licences ship beside the scripts.
+
 ## uMCP
 
 Memento's standalone pure-Go uMCP module under `umcp` implements the MCP server, session-bound Streamable HTTP transport, request context and protocol helpers. Its observable behaviour is pinned and differentially verified against [`rcarmo/umcp`](https://github.com/rcarmo/umcp) `v0.2.2` / deployed commit `9c89a708d14ae804e32aa65de10af7c02922617d`. The Python package is a test oracle only and is not shipped.

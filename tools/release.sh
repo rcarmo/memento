@@ -18,6 +18,9 @@ for ARCH in amd64 arm64; do
   env CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" $AMD "$GO" build -trimpath -buildvcs=false -ldflags="-s -w" -o "$STAGE/memento-needle-go" ./cmd/memento-needle-go
   env CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" $AMD "$GO" build -trimpath -buildvcs=false -ldflags="-s -w" -o "$STAGE/memento-needle-model-go" ./cmd/memento-needle-model-go
   env CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" $AMD "$GO" build -trimpath -buildvcs=false -ldflags="-s -w" -o "$STAGE/memento-skill-import-go" ./cmd/memento-skill-import-go
+  cp "$ROOT/LICENSE" "$STAGE/LICENSE"
+  GO="$GO" GOOS=linux GOARCH="$ARCH" bash "$ROOT/tools/package-notices.sh" > "$STAGE/THIRD-PARTY-NOTICES.txt"
+  chmod 0644 "$STAGE/LICENSE" "$STAGE/THIRD-PARTY-NOTICES.txt"
   printf '%s\n' "$VERSION" > "$STAGE/VERSION"
   chmod 0755 "$STAGE/memento-go" "$STAGE/memento-embed-go" "$STAGE/memento-needle-go" "$STAGE/memento-needle-model-go" "$STAGE/memento-skill-import-go"
   touch -d "@$EPOCH" "$STAGE"/*

@@ -53,6 +53,9 @@ FILES=$(mktemp)
 INSPECT_CONTAINER=$(docker create "$IMAGE")
 docker export "$INSPECT_CONTAINER" | tar -tf - >"$FILES"
 docker rm "$INSPECT_CONTAINER" >/dev/null
+for notice in LICENSE THIRD-PARTY-NOTICES.txt; do
+    grep -qx "usr/local/share/memento/$notice" "$FILES"
+done
 for forbidden in usr/bin/git usr/local/bin/memento-serve usr/local/lib/memento/libmemento_ffi.so usr/local/lib/memento/libmemento_needle_ffi.so usr/local/lib/memento/libmemento_sqlite_vector.so; do
     if grep -qx "$forbidden" "$FILES"; then
         echo "Go runtime image unexpectedly contains /${forbidden}" >&2

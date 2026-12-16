@@ -1,6 +1,6 @@
 # Memento documentation
 
-Use the workflow guides for agent tasks, the contracts for exact arguments and the operations guide for service administration. Current operational pages describe the pure-Go `v1.0.0` replacement; dated evidence, ADRs and completed work items preserve the historical Python/Rust baseline where relevant.
+Use the workflow guides for agent tasks, the contracts for exact arguments and the operations guide for service administration. See the [2.0 release notes](releases/v2.0.0.md) for the browser workspace and upgrade notes. Dated reports record earlier runtime changes and deployments.
 
 ## Pure-Go replacement
 
@@ -23,7 +23,7 @@ The [pure-Go port index](go-port/README.md) documents the completed CGO-free dae
 | Discover tools, search and read | [Agent read workflow](agent-workflows.md#discover-search-and-read) |
 | Compare local documents with shared concepts | [Inventory and comparison](agent-workflows.md#compare-local-and-shared-content) |
 | Chain operations with saved values | [Execute plans](agent-workflows.md#chain-operations-with-saved-results) |
-| Edit Markdown or manage proposals in a browser | [Editor and review queue](proposals.md#use-the-editor-and-review-queue) |
+| Browse, search and edit Markdown or manage proposals | [Editor and review queue](proposals.md#use-the-editor-and-review-queue) |
 | Submit a change and inspect the result | [Proposal submission](proposals.md#submit-and-review) |
 | Approve, reject or request changes | [Review decisions](proposals.md#choose-a-review-decision) |
 | Correct and refile a proposal | [Refile-corrected-content](proposals.md#refile-corrected-content) |
@@ -51,7 +51,7 @@ The [pure-Go port index](go-port/README.md) documents the completed CGO-free dae
 | Configure embeddings and progressive refresh | [Semantic search](semantic-search.md) |
 | Inspect links, assets, proposals and visibility in the trusted graph UI | [Graph debugger](graph-explorer-plan.md) |
 | Build, publish or deploy a release | [Release process](release.md) |
-| Check v1 validation, recorded deployments and benchmarks | [Validation reports](evidence/README.md) |
+| Check release validation, recorded deployments and benchmarks | [Validation reports](evidence/README.md) |
 
 ## Model development and project records
 

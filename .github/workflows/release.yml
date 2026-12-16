@@ -291,7 +291,7 @@ jobs:
 
   publish:
     name: Publish multi-architecture image
-    needs: [validate-tag, build, compatibility-amd64]
+    needs: [validate-tag, quality, build, compatibility-amd64]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -415,10 +415,20 @@ jobs:
           IMAGE_DIGEST: ${{ needs.publish.outputs.digest }}
         shell: bash
         run: |
-          args=("$GITHUB_REF_NAME" --generate-notes --title "$GITHUB_REF_NAME")
+          args=("$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME")
           [[ "$PRERELEASE" == "true" ]] && args+=(--prerelease)
-          gh release create "${args[@]}" release-assets/* --notes "Container: \`${IMAGE_NAME}:${GITHUB_REF_NAME#v}\`
-          Digest: \`${IMAGE_DIGEST}\`"
+          notes="docs/releases/$GITHUB_REF_NAME.md"
+          if [[ -f "$notes" ]]; then
+            mkdir -p "${RUNNER_TEMP}/memento-go/runs/release"
+            body="${RUNNER_TEMP}/memento-go/runs/release/notes.md"
+            cat "$notes" > "$body"
+            printf '\nContainer: `%s:%s`\n\nDigest: `%s`\n' "$IMAGE_NAME" "${GITHUB_REF_NAME#v}" "$IMAGE_DIGEST" >> "$body"
+            args+=(--notes-file "$body")
+          else
+            args+=(--generate-notes --notes "Container: \`${IMAGE_NAME}:${GITHUB_REF_NAME#v}\`
+          Digest: \`${IMAGE_DIGEST}\`")
+          fi
+          gh release create "${args[@]}" release-assets/*
 
   cleanup:
     name: Retain releases without deleting live or rollback artifacts

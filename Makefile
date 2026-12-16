@@ -1,7 +1,7 @@
 # Canonical project scratch: resolved by vendored tools/project-env.sh.
 # Gemma targets are explicit opt-ins; plain make only prints help.
 .DEFAULT_GOAL := help
-# Retained build/profiles is outside disposable BUILD_ROOT and clean.
+# Profile helpers remove their owned scratch after analysis.
 SHELL := $(abspath tools/project-env.sh)
 BUILD_ROOT := $(shell bash tools/project-env.sh --print-build)
 ifeq ($(strip $(BUILD_ROOT)),)
@@ -21,7 +21,7 @@ GOVULNCHECK := $(TOOLS_DIR)/$(GOVULNCHECK_VERSION)/govulncheck
 PROFILE_TEST = GO="$(GO)" PROFILE_ROOT="$(PROFILE_ROOT)" PROFILE_MEM_RATE="$(PROFILE_MEM_RATE)" ./tools/test-profile.sh
 PREFIX ?= /usr/local
 DESTDIR ?=
-MEMENTO_VERSION ?= 1.2.0
+MEMENTO_VERSION ?= 2.0.0
 VERSION ?= $(MEMENTO_VERSION)
 SOURCE_DATE_EPOCH ?= 0
 GTE_MODEL_PATH ?= $(abspath models/gte/gte-small.gtemodel)

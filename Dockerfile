@@ -13,6 +13,8 @@ RUN mkdir -p "$GOCACHE" "$GOMODCACHE" "$TMPDIR" /tmp/memento-go/build
 COPY go.mod go.sum ./
 COPY umcp/go.mod umcp/go.sum ./umcp/
 RUN go mod download
+COPY LICENSE NOTICE.md ./
+COPY docs/attribution.md ./docs/attribution.md
 COPY cmd ./cmd
 COPY internal ./internal
 COPY umcp ./umcp
@@ -35,7 +37,8 @@ RUN case "$TARGETARCH" in \
     && CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" go build -trimpath -buildvcs=false \
         -ldflags="-s -w" -o /tmp/memento-go/build/memento-skill-import-go ./cmd/memento-skill-import-go \
     && /tmp/memento-go/build/memento-needle-model-go /src/models/needle/memento-router.ndl /tmp/memento-go/build/memento-router.nfp32 \
-    && mkdir -p /tmp/memento-go/build/rootfs/var/lib/memento/tmp /tmp/memento-go/build/rootfs/models
+    && mkdir -p /tmp/memento-go/build/rootfs/var/lib/memento/tmp /tmp/memento-go/build/rootfs/models \
+    && GOOS=linux GOARCH="$TARGETARCH" bash tools/package-notices.sh > /tmp/memento-go/build/THIRD-PARTY-NOTICES.txt
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 
@@ -56,6 +59,8 @@ COPY --from=go-builder /tmp/memento-go/build/memento-needle-go /usr/local/bin/me
 COPY --from=go-builder /tmp/memento-go/build/memento-needle-model-go /usr/local/bin/memento-needle-model-go
 COPY --from=go-builder /tmp/memento-go/build/memento-skill-import-go /usr/local/bin/memento-skill-import-go
 COPY --from=go-builder --chown=65532:65532 /tmp/memento-go/build/rootfs/ /
+COPY --from=go-builder /src/LICENSE /usr/local/share/memento/LICENSE
+COPY --from=go-builder /tmp/memento-go/build/THIRD-PARTY-NOTICES.txt /usr/local/share/memento/THIRD-PARTY-NOTICES.txt
 COPY models/gte/gte-small.gtemodel /usr/local/share/memento/models/gte-small.gtemodel
 COPY models/needle/memento-router.ndl /usr/local/share/memento/models/memento-router.ndl
 COPY --from=go-builder /tmp/memento-go/build/memento-router.nfp32 /usr/local/share/memento/models/memento-router.nfp32

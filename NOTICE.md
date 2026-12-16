@@ -6,6 +6,10 @@ This Go port is part of Memento, MIT licensed; see the repository LICENSE.
 
 Scalar vector functions are ported from Memento's MIT-licensed Rust vector library, which attributes its original embedding/vector implementation to `rcarmo/go-gte`. See `docs/attribution.md` in the repository for the full model and code provenance. `internal/gte/` restores model layout, tokenizer and scalar transformer algorithms from `rcarmo/go-gte` at `d2ffa3a5aaf7be72b178970f48c835c0d8fda5bf`, originally derived from antirez/gte-pure-C. It retains Memento's Unicode/bounds/cancellation behaviour. Memento's separately reviewed SSE2, AVX2 and NEON kernels are informed by the upstream assembly design; no BLAS or fast-math runtime is imported. No model weights are committed in this subtree. Model provenance and redistribution terms remain in the repository attribution and runtime-model manifest.
 
+## Browser libraries
+
+The graph vendors Three.js and Preact (MIT). The editor embeds CodeMirror (MIT), Pierre Trees (Apache-2.0) and its Preact dependency (MIT). The full licences and upstream notices are in `internal/service/{graph_static,editor_static}/vendor/` and in `THIRD-PARTY-NOTICES.txt` in the binary archives and container image.
+
 ## Concept frontmatter (MIT)
 
 `internal/repository/frontmatter.go` and `internal/repository/serialize.go` adapt detection, resolver and scalar-emission rules from python-frontmatter 1.3.0, PyYAML 6.0.3 and ruamel.yaml 0.18.17. Their MIT notices are retained under `internal/repository/licenses/`. Changes use the pure-Go `go.yaml.in/yaml/v3 v3.0.4` node parser with PyYAML-compatible resolution and a focused metadata emitter. Pydantic 2.13.5/core 2.46.5 remain differential-test references only; no Python library is used at runtime.
@@ -16,15 +20,15 @@ Scalar vector functions are ported from Memento's MIT-licensed Rust vector libra
 
 ## Git storage dependencies
 
-Packed/loose Git object and reference decoding uses MIT-licensed go-git v5.19.2 and go-billy v5.9.0. Main publication uses Memento's own Git-compatible lock-file CAS; it does not use the dependency's advisory-lock ref writer. No Git subprocess is used by the Go runtime. Dependency versions and transitive licence sources remain recorded in `go.mod`/`go.sum` and the Go module cache; final distribution licence bundling is a packaging gate.
+Packed/loose Git object and reference decoding uses MIT-licensed go-git v5.19.2 and go-billy v5.9.0. Main publication uses Memento's own Git-compatible lock-file CAS; it does not use the dependency's advisory-lock ref writer. No Git subprocess is used by the Go runtime. The release packages include notices from the pinned modules linked into the binaries.
 
 ## SQLite control storage
 
-Control databases use `modernc.org/sqlite v1.38.2` (BSD-3-Clause wrapper, generated Go SQLite implementation; upstream SQLite is public domain) without CGo or native extensions. Transitive dependencies are pinned in `go.mod`/`go.sum`; final distribution licence bundling remains a packaging gate. Memento's migration SQL and compatibility routines retain the repository MIT licence.
+Control databases use `modernc.org/sqlite v1.38.2` (BSD-3-Clause wrapper, generated Go SQLite implementation; upstream SQLite is public domain) without CGo or native extensions. Transitive dependencies are pinned in `go.mod`/`go.sum`. Memento's migration SQL and compatibility routines retain the repository MIT licence.
 
 ## Managed access cryptography
 
-Access-key wrapping uses Go's standard AES-GCM and HMAC/SHA-256 plus BSD-licensed `golang.org/x/crypto/scrypt v0.53.0`, matching the Python cryptography reference's persisted format. All crypto fixtures use explicitly synthetic keys/tokens. Runtime secrets remain caller-supplied and are never committed.
+Access-key wrapping uses Go's standard AES-GCM and HMAC/SHA-256 plus BSD-licensed `golang.org/x/crypto/scrypt v0.60.0`, matching the Python cryptography reference's persisted format. All crypto fixtures use explicitly synthetic keys/tokens. Runtime secrets remain caller-supplied and are never committed.
 
 ## Asset MIME table
 

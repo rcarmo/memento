@@ -26,6 +26,7 @@ run_bench() {
 
 cd "$ROOT"
 run_bench ./internal/derived 'Benchmark(SemanticBlobCosine384|SearchLexical100)$' -benchtime=2s
+run_bench ./internal/derived 'BenchmarkSearchSemanticScoped$' -benchtime=1s
 run_bench ./internal/needle 'BenchmarkTokenizerVocabularyLookups$'
 run_bench ./internal/simd 'Benchmark(DotSelected|DotRowsSelected|AXPYRowsSelected)$'
 if [[ -n ${GTE_MODEL_PATH:-} ]]; then

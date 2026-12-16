@@ -33,6 +33,10 @@
       "max_allocs_per_op": 875,
       "max_bytes_per_op": 43500
     },
+    "BenchmarkSearchSemanticScoped": {
+      "max_allocs_per_op": 70000,
+      "max_bytes_per_op": 11500000
+    },
     "BenchmarkRealNeedleGenerate": {
       "max_allocs_per_op": 400,
       "max_bytes_per_op": 1800000

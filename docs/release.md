@@ -1,26 +1,26 @@
 # Release
 
-This page starts with the current pure-Go release procedure. Version-specific sections below preserve the checks and compatibility notes for earlier Python/Rust releases; they are history, not instructions for building `v1.0.0`.
-
-`v1.0.0` changes the implementation behind `ghcr.io/rcarmo/memento` from Python/Rust to pure Go while preserving the client and persisted-state contracts. It is a major release because implementation-specific commands and environment variables are removed, not because MCP clients, mounted configuration or state require migration.
+[Memento 2.0](releases/v2.0.0.md) ships the browser workspace on the existing pure-Go runtime. The `v1.0.0` transition from Python/Rust changed implementation-specific commands and environment variables. Mounted configuration, MCP clients and repository state did not need conversion.
 
 ## Local release checklist
 
-* `python3 tools/prepare_runtime_models.py`
-* `make audit`
-* `make performance`
-* `make model-test`
-* `make corpus-test`
-* `make release-check MEMENTO_VERSION=1.0.0 SOURCE_DATE_EPOCH=<epoch>`
-* `make go-container-contract MEMENTO_VERSION=1.0.0`
-* inspect the generated amd64/arm64 archives, image metadata and SHA-256 manifests
-* use a disposable copy of production state for final target-host acceptance; do not modify the live volume during release qualification
+```sh
+python3 tools/prepare_runtime_models.py
+make audit
+make ui-setup # Add UI_INSTALL_FLAGS=--with-deps on a fresh Linux host
+make ui-test UI_REPEAT=2
+make performance model-test corpus-test
+make release-check MEMENTO_VERSION=2.0.0 SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+make go-container-contract MEMENTO_VERSION=2.0.0
+```
+
+Compare CPU and allocation profiles on equivalent workloads and remove raw profiles, matching binaries and logs after analysis. Check the static archives and container metadata. Qualify changes on disposable state and keep publication separate from deployment.
 
 ## Packaging notes
 
 The OCI image is built with pinned Go and distroless Debian 12 base manifests. Its runtime contains five static Go executables--the daemon, GTE worker, Needle worker, Needle sidecar converter and skill importer--plus the `memento-embed` compatibility alias and release-prepared model assets. It contains no shell, Python, Rust libraries, CGo dependencies or Git executable. The converter runs while the image is built; normal routing consumes the generated sidecar through the short-lived Needle worker. The image runs as UID/GID 65532 with the existing read-only-root and `/var/lib/memento` volume contract. `memento-go` is PID 1 and handles SIGINT/SIGTERM directly; its native `healthcheck` subcommand replaces the Python socket probe.
 
-The image and static archives target amd64-v1 and arm64. Automatic inference dispatch is AVX2 -> SSE2 -> NEON -> scalar, and the amd64 image is checked under a no-AVX Westmere CPU model. See [ADR 0008](decisions/0008-build-for-baseline-cpus.md).
+The image and static archives target amd64-v1 and arm64 and include the project licence and `THIRD-PARTY-NOTICES.txt`. In the image they are under `/usr/local/share/memento`. Automatic inference dispatch is AVX2 -> SSE2 -> NEON -> scalar, and the amd64 image is checked under a no-AVX Westmere CPU model. See [ADR 0008](decisions/0008-build-for-baseline-cpus.md).
 
 The NAS release is CPU-only by explicit operator decision. Retained [Mesa 22 Vulkan evidence](evidence/vulkan-nas-bookworm-2026-09-19.md) is historical reference, not a packaging dependency or an enabled backend. Vulkan on unrelated hardware remains a separately authorised future question.
 
@@ -34,7 +34,7 @@ The NAS release is CPU-only by explicit operator decision. Retained [Mesa 22 Vul
 
 The `main` branch CI runs the complete model-independent Go audit plus real-model/allocation gates on native amd64 and ARM64 runners, the 360-case Needle corpus on ARM64, and the replacement-container contract on amd64. The final pre-release result is recorded in [`docs/evidence/go-v1-validation-2026-09-19.md`](evidence/go-v1-validation-2026-09-19.md). The release workflow derives the cache key from `models/runtime-models.json`, restores or downloads the pinned `model-assets-v1` bundle, verifies the archive and each file digest, uploads the three source files once, and feeds that artifact to both native image builders. Each image build creates and verifies its architecture-independent FP32 Needle sidecar from the pinned NDL file.
 
-A stable `v1.0.0` tag publishes native `linux/amd64` and `linux/arm64` manifests to the existing GHCR repository, assembles the multi-architecture index, attests its provenance, generates an SPDX JSON SBOM, attaches that SBOM to the GitHub release and tags the index as `1.0.0`, `1.0`, `1` and `latest`. Release cleanup retains five application releases while protecting fresh digest-first child manifests.
+After local checks, publish `main` and verify its CI. Create an annotated tag at the checked commit. The release workflow builds both Linux images by digest and runs the quality and no-AVX gates before publishing the versioned OCI index. For `v2.0.0` the stable aliases are `2.0.0`, `2.0`, `2` and `latest`. The workflow attests provenance and attaches the SPDX JSON SBOM, both static archives and `SHA256SUMS` to the GitHub release. When present, `docs/releases/<tag>.md` supplies the notes. Verify the release assets and image digests before marking publication complete. Retention protects designated recovery releases and leaves registry manifests in place.
 
 ## Runtime model asset policy
 
