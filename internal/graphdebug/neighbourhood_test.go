@@ -67,3 +67,12 @@ func TestNeighbourhoodGuards(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestNeighbourhoodSemanticBudget(t *testing.T) {
+	s, policy := freshFixtureService(t)
+	opts := NeighbourhoodOptions{Depth: 1, EdgeLimit: 1, SemanticNodeLimit: 10, SemanticEdgeLimit: 5, ExpansionNodeLimit: 10, Semantic: SemanticConfig{NodeLimit: 10, Neighbours: 1, EdgeLimit: 5}}
+	got, err := s.Neighbourhood(t.Context(), alphaNodeID, policy, opts)
+	if err != nil || !got.SemanticBudgetExhausted || !got.Truncated || len(got.Edges) != 1 || got.Edges[0].Kind != "explicit" {
+		t.Fatal(got, err)
+	}
+}

@@ -16,6 +16,7 @@ type Metrics struct {
 }
 
 type Overview struct {
+	SemanticLimits
 	SchemaVersion int             `json:"schema_version"`
 	Mode          string          `json:"mode"`
 	Revisions     Revisions       `json:"revisions"`
@@ -172,6 +173,7 @@ func (s *SnapshotService) Overview(ctx context.Context, policy *access.Effective
 		}
 	}
 	result := Overview{SchemaVersion: 1, Mode: "direct", Revisions: revisions, Metrics: metrics, Nodes: nodes, Edges: allEdges, Clusters: []AggregateNode{}, ClusterEdges: []AggregateEdge{}, Memberships: []CountPair{}, LayoutSeed: revisions.Repository, LayoutVersion: "v1", Diagnostics: diagnostics, Truncated: truncated}
+	result.SemanticLimits = options.Semantic.limits(len(nodes), budget)
 	if aggregate {
 		clusterLimit := options.ClusterLimit
 		if clusterLimit <= 0 {

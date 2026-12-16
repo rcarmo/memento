@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS semantic_graph_pairs (
  CHECK(source_id<target_id)
 );
 CREATE INDEX IF NOT EXISTS idx_semantic_graph_pairs_target ON semantic_graph_pairs(target_id);
+CREATE INDEX IF NOT EXISTS idx_semantic_graph_pairs_rank ON semantic_graph_pairs(similarity DESC,source_id,target_id);
 CREATE TRIGGER IF NOT EXISTS delete_semantic_graph_item_pairs AFTER DELETE ON semantic_graph_items
 BEGIN
  DELETE FROM semantic_graph_pairs WHERE source_id=OLD.concept_id OR target_id=OLD.concept_id;

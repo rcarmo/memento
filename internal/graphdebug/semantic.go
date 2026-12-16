@@ -13,6 +13,23 @@ type SemanticConfig struct {
 	MinSimilarity        float64
 	NodeLimit, EdgeLimit int
 }
+
+// SemanticLimits describes why the server omitted a whole layer. The client
+// cannot recover those pairs by lowering its display threshold.
+type SemanticLimits struct {
+	SemanticNodeLimit       int  `json:"semantic_node_limit,omitempty"`
+	SemanticBudgetExhausted bool `json:"semantic_budget_exhausted,omitempty"`
+}
+
+func (config SemanticConfig) limits(nodes, budget int) SemanticLimits {
+	var result SemanticLimits
+	if config.NodeLimit > 0 && nodes > config.NodeLimit {
+		result.SemanticNodeLimit = config.NodeLimit
+	}
+	result.SemanticBudgetExhausted = budget <= 0 && config.EdgeLimit > 0 && nodes > 1
+	return result
+}
+
 type semanticScore struct {
 	source, target  string
 	score           float64
@@ -113,7 +130,8 @@ func fmtFloat(value float64, places int) string {
 // products are loaded/computed on the HTTP path; permissions are applied before
 // neighbour selection so hidden nodes cannot influence visible ranking.
 func (s *SnapshotService) SemanticEdges(ctx context.Context, nodes []Node, revisions Revisions, config SemanticConfig, limit int) ([]Edge, error) {
-	if limit <= 0 || len(nodes) < 2 || len(nodes) > config.NodeLimit {
+	limit = min(limit, config.EdgeLimit)
+	if limit <= 0 || config.Neighbours <= 0 || len(nodes) < 2 || len(nodes) > config.NodeLimit {
 		return []Edge{}, nil
 	}
 	db, err := s.open(ctx, s.DerivedDBPath)
@@ -150,25 +168,39 @@ func (s *SnapshotService) SemanticEdges(ctx context.Context, nodes []Node, revis
  AND i.policy=p.policy AND (?='' OR i.policy=?) AND i.concept_id IN (`+marks+`)
  )
  SELECT pair.source_id,pair.target_id,pair.similarity,a.model_id,a.embedding_revision
- FROM eligible a JOIN semantic_graph_pairs pair ON pair.source_id=a.concept_id
- JOIN eligible b ON b.concept_id=pair.target_id
+ FROM semantic_graph_pairs pair CROSS JOIN eligible a ON pair.source_id=a.concept_id
+ CROSS JOIN eligible b ON b.concept_id=pair.target_id
  AND b.model_id=a.model_id AND b.model_revision=a.model_revision
  AND b.dimensions=a.dimensions AND b.policy=a.policy
- WHERE pair.similarity>=? OR pair.similarity IS NULL`, args...)
+ WHERE pair.similarity>=? OR pair.similarity IS NULL
+ ORDER BY pair.similarity DESC NULLS FIRST,pair.source_id,pair.target_id`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	ranking := make(semanticRanking, len(ids))
+	// The covering index streams pairs in compareSemantic order. Later pairs
+	// cannot evict earlier ones, even on ties. Stop only when the entire output
+	// is mutual or every endpoint is full. NULLs must fail before either exit.
+	mutual, slots := 0, len(ids)*config.Neighbours
 	var row semanticScore
 	for rows.Next() {
 		if err = rows.Scan(&row.source, &row.target, &row.score, &row.model, &row.revision); err != nil {
 			return nil, err
 		}
+		before := len(ranking[row.source]) + len(ranking[row.target])
 		ranking.add(row, config)
+		added := len(ranking[row.source]) + len(ranking[row.target]) - before
+		slots -= added
+		if added == 2 {
+			mutual++
+		}
+		if mutual == limit || slots == 0 {
+			break
+		}
 	}
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	return ranking.edges(revisions, min(limit, config.EdgeLimit)), nil
+	return ranking.edges(revisions, limit), nil
 }

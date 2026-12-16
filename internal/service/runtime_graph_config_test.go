@@ -17,7 +17,7 @@ func TestGraphExplorerDefaultsAndMapping(t *testing.T) {
 	if got.Enabled || got.RoutePrefix != "/graph" || got.ExportNodeLimit != 2000 || got.PreviewChars != 4000 || got.Overview.DirectNodeLimit != 2000 || got.Overview.ClusterLimit != 500 || got.Overview.EdgeLimit != 12000 || got.Neighbourhood.Depth != 1 || got.Neighbourhood.ExpansionNodeLimit != 2000 || got.Cluster.RefreshMaxPaths != 2000 || got.SummaryLimit != 500 {
 		t.Fatal(got)
 	}
-	semantic := graphdebug.SemanticConfig{Neighbours: 12, MinSimilarity: .75, NodeLimit: 300, EdgeLimit: 1500}
+	semantic := graphdebug.SemanticConfig{Neighbours: 12, MinSimilarity: .75, NodeLimit: 2000, EdgeLimit: 1500}
 	if !reflect.DeepEqual(got.Overview.Semantic, semantic) || !reflect.DeepEqual(got.Cluster.Semantic, semantic) || !reflect.DeepEqual(got.Neighbourhood.Semantic, semantic) {
 		t.Fatal(got)
 	}

@@ -8,6 +8,7 @@ import (
 )
 
 type Neighbourhood struct {
+	SemanticLimits
 	SchemaVersion int          `json:"schema_version"`
 	Revisions     Revisions    `json:"revisions"`
 	CenterID      string       `json:"center_id"`
@@ -96,9 +97,14 @@ func (s *SnapshotService) Neighbourhood(ctx context.Context, conceptID string, p
 	}
 	scopedExplicit := filterExplicitEdges(explicit, include)
 	displayExplicit, edgeTruncated := truncateExplicitEdges(scopedExplicit, o.EdgeLimit)
+	budget := o.EdgeLimit - len(displayExplicit)
 	edges := displayExplicit
 	for _, edge := range semantic {
 		if edge.Target != nil && include[edge.Source] && include[*edge.Target] {
+			if len(edges) >= o.EdgeLimit {
+				edgeTruncated = true
+				break
+			}
 			edges = append(edges, edge)
 		}
 	}
@@ -106,5 +112,5 @@ func (s *SnapshotService) Neighbourhood(ctx context.Context, conceptID string, p
 	if err != nil {
 		return empty, err
 	}
-	return Neighbourhood{1, revisions, conceptID, nodes, edges, 1, nodeTruncated || edgeTruncated || scopeTruncated, diagnostics}, nil
+	return Neighbourhood{o.Semantic.limits(len(visible), budget), 1, revisions, conceptID, nodes, edges, 1, nodeTruncated || edgeTruncated || scopeTruncated, diagnostics}, nil
 }

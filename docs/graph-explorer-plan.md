@@ -29,8 +29,11 @@ expansion_node_limit        2000
 edge_limit                 12000
 preview_chars               4000
 semantic_neighbours           12
+semantic_edge_node_limit    2000
+semantic_edge_limit         1500
+semantic_min_similarity     0.75
 export_node_limit           2000
-refresh_max_paths          10000
+refresh_max_paths           2000
 ```
 
 The prefix is an absolute non-root path, has no trailing slash and cannot overlap the MCP endpoint. Enabling the feature emits a startup warning.
@@ -74,9 +77,11 @@ The detail endpoint adds a short Markdown preview, inbound and outbound explicit
 
 ### Layout
 
-The server partitions the explicit-link graph by namespace and stable communities, then creates hash-seeded coarse `x`, `y` and `z` coordinates. The same revision and settings produce the same result regardless of SQL/input ordering. Expansion begins at the parent centroid.
+In aggregate views the server groups resolved, explicitly linked components within each namespace and collects isolated files in a separate group. Neither a common tag nor a similar embedding merges two components. Trash stays together, and the configured cluster limit can still combine smaller groups into overflow. The server supplies hash-seeded coarse `x`, `y` and `z` coordinates. The same revision and settings produce the same result regardless of SQL/input ordering. Expansion ranks semantic links within the returned page.
 
-Browser force defaults rank explicit links above semantic similarity, namespace, tags, type and provenance. Semantic similarity is default-off; its toggle controls both global and selected-node edges above the cosine threshold. Short dashes encode background semantic links. Selected semantic links are solid green without arrowheads; only explicit links have direction cues. Semantic opacity defaults to 60% and changes only their materials, not explicit links or force strength. Shared namespace, type, tag and source-reference relationships supply bounded, interleaved link chains; provenance equality uses hashed source references rather than exposing their text. Controls with no matching visible relationships are disabled. Aggregate edges retain mean similarity when bounded embeddings are available. Missing embeddings remove only the semantic layer.
+In the direct view each distinct linked pair contributes one layout spring, even with reciprocal or repeated Markdown references. The inspector retains the directions. Namespace labels frame groups of files and do not assert a relationship. Metadata starts with zero attraction. To use it for layout, show **Shared metadata** and raise the relevant slider in **Forces**. Hiding the overlay stops that attraction.
+
+Explicit links pull more strongly than semantic similarity. Semantic similarity is default-off; its toggle controls both global and selected-node edges above the cosine threshold. Short dashes encode background semantic links. Selected semantic links are solid green without arrowheads; only explicit links have direction cues. Semantic opacity defaults to 60% and changes only their materials, not explicit links or force strength. Shared namespace, type, tag and source-reference relationships supply bounded, interleaved link chains; provenance equality uses hashed source references rather than exposing their text. Controls with no matching visible relationships are disabled. Aggregate edges retain mean similarity when bounded embeddings are available. Missing embeddings remove only the semantic layer.
 
 Cluster names are projected over the graph. Force controls expose strength, repulsion and preferred distance, reheating a cancellable worker from current positions. The worker yields between batches and stops after sustained low movement rather than a fixed iteration count. Details deduplicate neighbouring references. External URLs are classified separately from broken repository links. Show Trash adds the permission-scoped Trash group; deletion itself stays on authenticated MCP tools.
 

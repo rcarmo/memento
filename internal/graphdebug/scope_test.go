@@ -60,9 +60,24 @@ func TestPathScopeQuery(t *testing.T) {
 	}
 }
 func TestPrefixScopeEscaping(t *testing.T) {
-	query, args := prefixScopeSQL("path", []string{"/a_b%\\/"})
-	if query != "((path = ? OR path LIKE ? ESCAPE '\\'))" || !reflect.DeepEqual(args, []any{"/a_b%\\", "/a\\_b\\%\\\\/%"}) {
-		t.Fatal(query, args)
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, grants := range [][]string{nil, {"/a_b%/", "/team/"}} {
+		policy := access.EffectivePolicy{ReadPrefixes: grants}
+		query, args := pathScopeSQL("path", &policy)
+		for _, path := range []string{"/a_b%/x.md", "/azb1/x.md", "/team/a.md", "/TEAM/a.md", "/trash/team/a.md", "/Trash/team/a.md"} {
+			var got bool
+			if err = db.QueryRow("SELECT "+query+" FROM (SELECT ? AS path)", append(args, path)...).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			_, e := access.AuthorizePath(policy, path, "read")
+			if got != (e == nil) {
+				t.Fatal(path, grants, got)
+			}
+		}
 	}
 }
 func contains(value, fragment string) bool {

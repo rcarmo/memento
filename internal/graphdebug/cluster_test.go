@@ -63,3 +63,34 @@ func TestClusterExpansionGuards(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestExpandedClusterRanksWithinPage(t *testing.T) {
+	s, n, opts := semanticSnapshot(t, 12, false, true)
+	// A global 2-link budget would be used up by the lowest pair IDs outside
+	// this group. The page itself has three members and three eligible pairs.
+	opts.DirectNodeLimit = 3
+	opts.Semantic.NodeLimit = 3
+	opts.Semantic.EdgeLimit = 2
+	opts.ClusterLimit = 10
+	overview, err := s.Overview(t.Context(), nil, opts)
+	if err != nil || len(overview.Clusters) != 3 || overview.SemanticNodeLimit != 3 {
+		t.Fatal(err, len(overview.Clusters))
+	}
+	id := overview.Clusters[2].ID
+	detail, err := s.ExpandCluster(t.Context(), id, nil, ClusterOptions{RefreshMaxPaths: 12, EdgeLimit: 10, ExpansionNodeLimit: 3, ClusterLimit: 10, Semantic: opts.Semantic})
+	if err != nil || len(detail.Edges) != 2 || len(detail.Nodes) != 3 || !detail.Truncated {
+		t.Fatal(err, len(detail.Edges), len(detail.Nodes))
+	}
+	visible := map[string]bool{}
+	for _, node := range detail.Nodes {
+		visible[node.ID] = true
+	}
+	if visible[n[0].ID] {
+		t.Fatal("fixture accidentally contains global winner")
+	}
+	for _, e := range detail.Edges {
+		if e.Kind != "semantic_similarity" || !visible[e.Source] || !visible[*e.Target] {
+			t.Fatal(e)
+		}
+	}
+}

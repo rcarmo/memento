@@ -27,7 +27,7 @@ type ObservabilityConfig struct {
 }
 
 func DefaultGraphExplorerConfig() GraphExplorerConfig {
-	return GraphExplorerConfig{RoutePrefix: "/graph", DirectNodeLimit: 2000, OverviewClusterLimit: 500, ExpansionNodeLimit: 2000, EdgeLimit: 12000, PreviewChars: 4000, SemanticNeighbours: 12, SemanticMinSimilarity: .75, SemanticEdgeNodeLimit: 300, SemanticEdgeLimit: 1500, ExportNodeLimit: 2000, RefreshMaxPaths: 2000}
+	return GraphExplorerConfig{RoutePrefix: "/graph", DirectNodeLimit: 2000, OverviewClusterLimit: 500, ExpansionNodeLimit: 2000, EdgeLimit: 12000, PreviewChars: 4000, SemanticNeighbours: 12, SemanticMinSimilarity: .75, SemanticEdgeNodeLimit: 2000, SemanticEdgeLimit: 1500, ExportNodeLimit: 2000, RefreshMaxPaths: 2000}
 }
 func (c GraphExplorerConfig) Validate() error {
 	prefix := strings.TrimSpace(c.RoutePrefix)

@@ -147,7 +147,7 @@ func (s *SnapshotService) Nodes(ctx context.Context, ids []string, limit int, po
 	clauses := []string{}
 	args := []any{}
 	if !includeTrash && ids == nil {
-		clauses = append(clauses, "c.path NOT LIKE '/trash/%'")
+		clauses = append(clauses, "c.path NOT GLOB '/trash/*'")
 	}
 	if ids != nil {
 		if len(ids) == 0 {

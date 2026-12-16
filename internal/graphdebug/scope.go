@@ -15,12 +15,15 @@ func hasRole(roles []string, want string) bool {
 	return false
 }
 func prefixScopeSQL(column string, prefixes []string) (string, []any) {
+	// Match access.PathMatchesPrefix literally. LIKE folds ASCII case.
+	if len(prefixes) == 0 {
+		return "0", nil
+	}
 	clauses := []string{}
 	args := []any{}
 	for _, prefix := range prefixes {
-		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(prefix)
-		clauses = append(clauses, "("+column+" = ? OR "+column+" LIKE ? ESCAPE '\\')")
-		args = append(args, strings.TrimSuffix(prefix, "/"), escaped+"%")
+		clauses = append(clauses, "("+column+" = ? OR instr("+column+", ?) = 1)")
+		args = append(args, strings.TrimSuffix(prefix, "/"), prefix)
 	}
 	return "(" + strings.Join(clauses, " OR ") + ")", args
 }
@@ -28,7 +31,7 @@ func pathScopeSQL(column string, policy *access.EffectivePolicy) (string, []any)
 	if policy == nil {
 		return "", nil
 	}
-	column = "(CASE WHEN " + column + " LIKE '/trash/%' THEN substr(" + column + ", 7) ELSE " + column + " END)"
+	column = "(CASE WHEN " + column + " GLOB '/trash/*' THEN substr(" + column + ", 7) ELSE " + column + " END)"
 	query, args := prefixScopeSQL(column, policy.ReadPrefixes)
 	if hasRole(policy.Roles, "admin") {
 		return "(" + query + ")", args

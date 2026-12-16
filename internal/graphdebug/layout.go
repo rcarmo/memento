@@ -57,7 +57,7 @@ func explicitComponents(nodes []Node, edges []Edge) [][]Node {
 		neighbors[n.ID] = map[string]bool{}
 	}
 	for _, e := range edges {
-		if e.Kind == "explicit" && e.Target != nil && ids[e.Source] && ids[*e.Target] {
+		if e.Kind == "explicit" && e.Resolution == "resolved" && e.Target != nil && ids[e.Source] && ids[*e.Target] {
 			neighbors[e.Source][*e.Target] = true
 			neighbors[*e.Target][e.Source] = true
 		}
@@ -99,17 +99,24 @@ func explicitComponents(nodes []Node, edges []Edge) [][]Node {
 	sort.Slice(out, func(i, j int) bool { return out[i][0].ID < out[j][0].ID })
 	return out
 }
-func sparseNamespace(nodes []Node, components [][]Node) bool {
-	if len(nodes) <= 1 || len(components) <= 1 {
-		return false
-	}
-	single := 0
-	for _, c := range components {
-		if len(c) == 1 {
-			single++
+
+// Only the isolated members share a fallback bucket. A namespace with two
+// large islands and two stray files must not collapse to one apparent group.
+func namespaceComponents(members []Node, edges []Edge) ([][]Node, int) {
+	components := explicitComponents(members, edges)
+	linked := make([][]Node, 0, len(components))
+	var isolated []Node
+	for _, part := range components {
+		if len(part) == 1 {
+			isolated = append(isolated, part[0])
+		} else {
+			linked = append(linked, part)
 		}
 	}
-	return float64(single)/float64(len(components)) >= .5
+	if len(isolated) > 0 {
+		return append(linked, isolated), len(linked)
+	}
+	return linked, -1
 }
 func clusterID(namespace string, index int, nodes []Node) string {
 	input := namespace + "\x00" + strings.Join(nodeIDs(nodes), "\x00")
@@ -204,18 +211,23 @@ func AggregateLayout(nodes []Node, edges []Edge, revision string, clusterLimit i
 	}
 	sort.Strings(namespaces)
 	groups := []nodeGroup{}
+	labels := map[string]string{}
 	for _, namespace := range namespaces {
 		members := byNamespace[namespace]
-		components := explicitComponents(members, edges)
-		if namespace == "/trash/" || sparseNamespace(members, components) {
-			id := clusterID(namespace, 0, members)
-			if namespace == "/trash/" {
-				id = "cluster:trash"
-			}
-			groups = append(groups, nodeGroup{id, members})
-		} else {
-			for i, component := range components {
-				groups = append(groups, nodeGroup{clusterID(namespace, i, component), component})
+		if namespace == "/trash/" {
+			groups = append(groups, nodeGroup{"cluster:trash", members})
+			continue
+		}
+		parts, unlinked := namespaceComponents(members, edges)
+		for i, part := range parts {
+			id := clusterID(namespace, i, part)
+			groups = append(groups, nodeGroup{id, part})
+			if len(parts) > 1 && len(part) > 1 {
+				label := part[0].Title
+				if i == unlinked {
+					label = "No links within namespace"
+				}
+				labels[id] = namespace + " · " + label
 			}
 		}
 	}
@@ -239,6 +251,9 @@ func AggregateLayout(nodes []Node, edges []Edge, revision string, clusterLimit i
 	clusters := make([]AggregateNode, len(groups))
 	for i, g := range groups {
 		clusters[i] = aggregateNode(g, revision, i, len(groups))
+		if label, ok := labels[g.id]; ok {
+			clusters[i].Label = label
+		}
 		for _, n := range g.nodes {
 			memberships[n.ID] = g.id
 		}

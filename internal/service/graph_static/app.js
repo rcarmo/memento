@@ -7,10 +7,10 @@ import { scopedDiagnostics, diagnosticTargets, relationshipSummary, diagnosticMa
 const forceDefaults = {
   explicit: 0.06,
   semantic_similarity: 0.027,
-  shared_tag: 0.009,
-  shared_namespace: 0.018,
-  shared_type: 0.006,
-  shared_provenance: 0.006,
+  shared_tag: 0,
+  shared_namespace: 0,
+  shared_type: 0,
+  shared_provenance: 0,
   repulsion: 0.12,
   distance: 3,
 };
@@ -59,8 +59,28 @@ export function semanticDisplayEdges(edges, selectedId, enabled, threshold, neig
   }
   return edges.filter((edge) => edge.kind !== "semantic_similarity" || keep.has(edge.id));
 }
+// Render all references and directions. The solver needs just one spring
+// for a document pair, however often the authors linked to one another.
+export function layoutSprings(edges, forces, shared) {
+  const seen = new Map();
+  return edges.filter(edge => {
+    const { source, target, kind } = edge;
+    if (source === target || !forces[kind]) return false;
+    if (kind !== "explicit") return kind === "semantic_similarity" || shared;
+    if (edge.resolution && edge.resolution !== "resolved") return false;
+    const a = source < target ? source : target, b = a === source ? target : source;
+    if (!seen.has(a)) seen.set(a, new Set());
+    const neighbours = seen.get(a);
+    if (neighbours.has(b)) return false;
+    neighbours.add(b);
+    return true;
+  });
+}
+
 export function semanticLayerStatus(graph, threshold, enabled) {
   if (!graph) return "Loading semantic layer…";
+  if (graph.semantic_node_limit) return `The server skipped semantic links: this snapshot exceeds its ${graph.semantic_node_limit}-node limit. Choose a smaller scope or increase semantic_edge_node_limit.`;
+  if (graph.semantic_budget_exhausted) return "Explicit links used the server's entire edge budget. Increase edge_limit or choose a smaller scope.";
   const edges = (graph.mode === "aggregated" ? graph.cluster_edges : graph.edges) || [];
   const count = edges.filter(edge => edge.kind === "semantic_similarity" && (edge.similarity || 0) >= threshold).length;
   const partial = graph.revisions?.embedding === "partial" ? " Embeddings are incomplete; current ready vectors are used." : "";
@@ -365,6 +385,8 @@ function App() {
           mode: "direct",
           nodes: payload.nodes,
           edges: payload.edges,
+          semantic_node_limit: payload.semantic_node_limit,
+          semantic_budget_exhausted: payload.semantic_budget_exhausted,
           revisions: payload.revisions,
           truncated: Boolean(payload.truncated || payload.next_cursor),
           diagnostics: payload.diagnostics || [],
@@ -425,6 +447,8 @@ function App() {
           mode: "direct",
           nodes: hood.nodes,
           edges: hood.edges,
+          semantic_node_limit: hood.semantic_node_limit,
+          semantic_budget_exhausted: hood.semantic_budget_exhausted,
           clusters: [],
           cluster_edges: [],
           revisions: hood.revisions,
@@ -508,15 +532,17 @@ function App() {
     return counts;
   }, [scopedEdges]);
   const inactiveForce = key => !["repulsion", "distance"].includes(key) && (!forceEdgeCounts[key] || (key === "semantic_similarity" && !semanticEnabled));
-  // Search, selection and layer visibility change presentation. Only a new
-  // node set, a force control or a changed semantic spring set starts a job.
-  const layoutEdges = useMemo(() => semanticDisplayEdges(scopedEdges, null, semanticEnabled, semanticThreshold, semanticNeighbours),
+  // Showing metadata alone must not reheat the layout. Metadata attraction
+  // requires both a visible overlay and an explicitly chosen non-zero force.
+  const sharedForces = showShared && Object.keys(forces).some(k => k.startsWith("shared_") && forces[k] > 0);
+  const layerEdges = useMemo(() => semanticDisplayEdges(scopedEdges, null, semanticEnabled, semanticThreshold, semanticNeighbours),
     [scopedEdges,semanticEnabled,semanticEnabled && semanticThreshold,semanticEnabled && semanticNeighbours]);
+  const layoutEdges = useMemo(() => layoutSprings(layerEdges, forces, sharedForces), [layerEdges,forces,sharedForces]);
   const displayEdges = useMemo(() => {
     const edges = semanticEnabled && selected?.id
-      ? semanticDisplayEdges(scopedEdges, selected.id, true, semanticThreshold, semanticNeighbours) : layoutEdges;
+      ? semanticDisplayEdges(scopedEdges, selected.id, true, semanticThreshold, semanticNeighbours) : layerEdges;
     return edges.filter(e => e.kind === "explicit" ? showExplicit : e.kind === "semantic_similarity" || showShared);
-  }, [layoutEdges,semanticEnabled && selected?.id,showShared,showExplicit]);
+  }, [layerEdges,semanticEnabled && selected?.id,showShared,showExplicit]);
   useEffect(() => {
     const s = scene.current;
     if (!graph || !s || s.disposed) return;
@@ -774,7 +800,7 @@ function App() {
       ]),
       h("label", {class:"check"}, [h("input", {type:"checkbox",checked:showExplicit,onChange:e=>setShowExplicit(e.currentTarget.checked)}), "Explicit links"]),
       h("label", {class:"check"}, [h("input", {type:"checkbox",checked:showShared,onChange:e=>setShowShared(e.currentTarget.checked)}), "Shared metadata"]),
-      showShared && h("small", {class:"selection-detail"}, "Tags, namespace, type or provenance in common. Not document links."),
+      showShared && h("small", {class:"selection-detail"}, "Tags, namespace, type or provenance in common. Use Forces to opt into metadata attraction."),
       h("details", { open: true }, [
         h("summary", {}, "Semantic similarity"),
         h("label", { class: "check" }, [
@@ -821,7 +847,7 @@ function App() {
       ]),
       h("details", {}, [
         h("summary", {}, "Forces"),
-        h("small", {class:"selection-detail"}, "Hiding explicit links or shared metadata does not change their forces. Set a force to zero to disable it."),
+        h("small", {class:"selection-detail"}, "Each linked pair pulls once, even with repeated references. Metadata forces start at zero and only apply while Shared metadata is visible."),
         h("button", { onClick: () => setForces({ ...forceDefaults }) }, "Reset forces"),
         ...Object.entries(forces).map(([key, value]) =>
           h("label", { class: "slider" }, [

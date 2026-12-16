@@ -120,8 +120,10 @@ func TestSemanticEdgeFailures(t *testing.T) {
 		sql.Register("graphdebug-fault", snapshotFaultDriver{})
 	}
 	revision := "main"
-	nodes := []Node{{ID: "a"}, {ID: "b"}}
-	config := SemanticConfig{Neighbours: 1, MinSimilarity: 0, NodeLimit: 2, EdgeLimit: 2}
+	// Leave a third endpoint unsatisfied so the reader has to advance
+	// beyond the first valid row to observe a late iterator failure.
+	nodes := []Node{{ID: "a"}, {ID: "b"}, {ID: "c"}}
+	config := SemanticConfig{Neighbours: 1, MinSimilarity: 0, NodeLimit: 3, EdgeLimit: 2}
 	s := NewSnapshotService("", "derived", "")
 	s.open = func(context.Context, string) (*sql.DB, error) { return nil, context.Canceled }
 	if _, err := s.SemanticEdges(context.Background(), nodes, Revisions{Repository: "main", Embedding: &revision}, config, 2); err == nil {
@@ -496,5 +498,103 @@ func TestPersistedSemanticScopeAndThreshold(t *testing.T) {
 	cancel()
 	if _, err = s.SemanticEdges(ctx, visible, Revisions{}, cfg, 10); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestSemanticOverviewLargeDirect(t *testing.T) {
+	s, n, opts := semanticSnapshot(t, 497, true, false)
+	opts.Semantic.NodeLimit = 2000
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", s.DerivedDBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// A partial refresh must exclude the stale endpoint without losing the
+	// rest of the network. Make the hidden pair stronger than all visible pairs.
+	if _, err = db.Exec(`UPDATE index_state SET value='partial' WHERE key='semantic_embedding_revision'; UPDATE semantic_graph_pairs SET similarity=1 WHERE source_id=(SELECT MIN(id) FROM concepts)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`UPDATE concept_embeddings SET status='stale' WHERE concept_id=?`, n[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Overview(ctx, nil, opts)
+	if err != nil || got.Mode != "direct" || len(got.Nodes) != 497 || *got.Revisions.Embedding != "partial" {
+		t.Fatal(err, len(got.Nodes))
+	}
+	count := 0
+	for _, edge := range got.Edges {
+		if edge.Kind != "semantic_similarity" {
+			continue
+		}
+		count++
+		if edge.Source == n[0].ID || *edge.Target == n[0].ID || *edge.Similarity < .75 {
+			t.Fatal(edge)
+		}
+	}
+	if count != opts.Semantic.EdgeLimit || got.SemanticNodeLimit != 0 {
+		t.Fatal(count, got.SemanticNodeLimit)
+	}
+	opts.Semantic.NodeLimit = 300
+	got, err = s.Overview(ctx, nil, opts)
+	if err != nil || got.SemanticNodeLimit != 300 {
+		t.Fatal(err, got.SemanticNodeLimit)
+	}
+	for _, e := range got.Edges {
+		if e.Kind == "semantic_similarity" {
+			t.Fatal("ignored explicit operator cap")
+		}
+	}
+	opts.Semantic.NodeLimit = 2000
+	opts.EdgeLimit = 20
+	got, err = s.Overview(ctx, nil, opts)
+	if err != nil || !got.SemanticBudgetExhausted {
+		t.Fatal(err, got.SemanticBudgetExhausted)
+	}
+}
+
+func TestRankedScanMatchesExhaustive(t *testing.T) {
+	for _, mixed := range []bool{false, true} {
+		s, n, opts := semanticSnapshot(t, 73, mixed, false)
+		visible := n[4:68]
+		scores := []semanticScore{}
+		for i, a := range visible {
+			for j, b := range visible {
+				if i >= j {
+					continue
+				}
+				score := 1.0
+				if mixed {
+					score = float64(((i+5)*71+(j+5)*139)%1000) / 1000
+				}
+				scores = append(scores, semanticScore{a.ID, b.ID, score, "model", "rev-" + integerText(int64(i+5))})
+			}
+		}
+		for _, k := range []int{1, 4, 12} {
+			for _, limit := range []int{2, 14, 1500} {
+				cfg := opts.Semantic
+				cfg.Neighbours = k
+				want := selectSemanticScores(scores, Revisions{}, cfg, limit)
+				got, err := s.SemanticEdges(t.Context(), visible, Revisions{}, cfg, limit)
+				if err != nil || !reflect.DeepEqual(got, want) {
+					t.Fatalf("mixed=%v, k=%d, limit=%d: %v, got %d want %d", mixed, k, limit, err, len(got), len(want))
+				}
+			}
+		}
+	}
+}
+
+func TestSemanticDirectBoundary(t *testing.T) {
+	// Keep the fixture cheap: only two of the 2,000 visible nodes have a
+	// cached embedding. Neither is at the front of the visible inventory.
+	s, n, o := semanticSnapshot(t, 2, false, false)
+	nodes := make([]Node, 1998, 2000)
+	for i := range nodes {
+		nodes[i] = layoutNode(i, "/unembedded/")
+	}
+	nodes = append(nodes, n...)
+	got, err := s.SemanticEdges(t.Context(), nodes, Revisions{}, o.Semantic, 100)
+	if err != nil || len(got) != 1 || got[0].Source != n[0].ID || *got[0].Target != n[1].ID {
+		t.Fatal(err, got)
 	}
 }

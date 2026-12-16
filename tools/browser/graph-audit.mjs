@@ -23,6 +23,9 @@ export async function auditFiltering(page) {
   const button = name => page.getByRole('button',{name,exact:true});
   const generation = () => page.evaluate(() => window.__mementoGraphScene.layoutId);
   const id = await generation();
+  // Self-references and hidden metadata must not pull on the real graph.
+  const springs = () => page.evaluate(() => window.__mementoGraphScene.settings.layoutEdges.map(e=>e.kind));
+  assert.deepEqual(await springs(), Array(119).fill('explicit'));
   await checkFit(page);
   await input.pressSequentially('/skills/');
   await page.waitForFunction(()=>window.__mementoGraphScene.matches.size===40);
@@ -37,6 +40,16 @@ export async function auditFiltering(page) {
   await page.locator('.metadata-links li').first().waitFor();
   assert.deepEqual(await page.evaluate(()=>window.__mementoGraphScene.selectedEdgeGroup.userData),{incoming:0,outgoing:0,semantic:0});
   assert.equal(await generation(),id);
+  assert.deepEqual(await springs(), Array(119).fill('explicit'));
+  await page.getByText('Forces',{exact:true}).click();
+  const tags = page.locator('label.slider').filter({hasText:/^shared tag /}).locator('input');
+  await tags.fill('0.015');
+  await tags.dispatchEvent('input');
+  await page.waitForFunction(() => window.__mementoGraphScene.settings.layoutEdges.some(e=>e.kind==='shared_tag'));
+  await page.getByLabel('Shared metadata',{exact:true}).uncheck();
+  await page.waitForFunction(() => window.__mementoGraphScene.settings.layoutEdges.every(e=>e.kind==='explicit'));
+  await button('Reset forces').click();
+  await page.getByText('Forces',{exact:true}).click();
   await button('Filter').click();
   await page.waitForFunction(()=>window.__mementoGraphScene.nodes.length===40);
   await page.locator('.inspector h2').waitFor({state:'hidden'});

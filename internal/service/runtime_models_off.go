@@ -367,6 +367,9 @@ func buildModelsOffRuntime(ctx context.Context, config RuntimeConfig, options Mo
 	}
 	stagingHTTP := StagingHTTP{Store: staging, Authenticate: identity.AuthenticateHeaders}
 	snapshotService := graphdebug.NewSnapshotService(paths.Repository.CurrentDir, paths.DerivedDB, paths.ControlDB)
+	if controls.SemanticClient != nil {
+		snapshotService.EmbeddingPolicy = derived.ChunkPolicy(controls.SemanticClient.ModelInfo(), options.Semantic.MaxInputChars)
+	}
 	var coordinator *graphdebug.RefreshCoordinator
 	if options.SemanticWorker != nil {
 		runtime.SemanticWorker = options.SemanticWorker

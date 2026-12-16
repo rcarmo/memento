@@ -48,14 +48,14 @@ func semanticSnapshot(t testing.TB, count int, mixed, sparse bool) (*SnapshotSer
 	if err != nil || len(nodes) != count {
 		t.Fatal(len(nodes), err)
 	}
-	return s, nodes, OverviewOptions{DirectNodeLimit: 2000, EdgeLimit: 12000, Semantic: SemanticConfig{Neighbours: 12, MinSimilarity: .75, NodeLimit: 300, EdgeLimit: 1500}}
+	return s, nodes, OverviewOptions{DirectNodeLimit: 2000, EdgeLimit: 12000, Semantic: SemanticConfig{Neighbours: 12, MinSimilarity: .75, NodeLimit: 2000, EdgeLimit: 1500}}
 }
 
 func BenchmarkSemanticEdges(b *testing.B) {
 	for _, tc := range []struct {
 		count int
 		mixed bool
-	}{{120, false}, {300, true}, {300, false}} {
+	}{{120, false}, {300, true}, {300, false}, {497, true}, {497, false}} {
 		b.Run(fmt.Sprintf("nodes%d/mixed=%t", tc.count, tc.mixed), func(b *testing.B) {
 			s, nodes, opts := semanticSnapshot(b, tc.count, tc.mixed, false)
 			b.ReportAllocs()

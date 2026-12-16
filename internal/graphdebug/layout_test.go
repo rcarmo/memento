@@ -97,3 +97,34 @@ func TestAggregateLayoutFixtures(t *testing.T) {
 		}
 	}
 }
+
+func TestAggregateDisconnectedIslands(t *testing.T) {
+	var nodes []Node
+	for i := range 9 {
+		nodes = append(nodes, layoutNode(i, "/shared/"))
+	}
+	edges := []Edge{layoutEdge(0, 1, "explicit", nil), layoutEdge(1, 2, "explicit", nil), layoutEdge(3, 4, "explicit", nil), layoutEdge(2, 3, "semantic_similarity", nil), layoutEdge(3, 5, "shared_tag", nil)}
+	stale := layoutEdge(2, 3, "explicit", nil)
+	stale.Resolution = "stale"
+	edges = append(edges, stale)
+	layout := AggregateLayout(nodes, edges, "r", 10)
+	if len(layout.Clusters) != 3 || len(layout.Memberships) != len(nodes) {
+		t.Fatal(layout.Clusters)
+	}
+	for i, want := range []int{3, 2, 4} {
+		if layout.Clusters[i].MemberCount != want {
+			t.Fatal(layout.Clusters)
+		}
+	}
+	if layout.Clusters[2].Label != "/shared/ · No links within namespace" || layout.Clusters[0].Label == layout.Clusters[1].Label {
+		t.Fatal(layout.Clusters)
+	}
+	// Isolates and input order cannot change the identities of linked groups.
+	for i, j := 0, len(nodes)-1; i < j; i, j = i+1, j-1 {
+		nodes[i], nodes[j] = nodes[j], nodes[i]
+	}
+	linked := AggregateLayout(nodes[4:], edges[:3], "r", 10)
+	if len(linked.Clusters) != 2 || linked.Clusters[0].ID != layout.Clusters[0].ID || linked.Clusters[1].ID != layout.Clusters[1].ID {
+		t.Fatal(linked.Clusters)
+	}
+}

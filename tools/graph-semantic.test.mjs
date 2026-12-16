@@ -28,3 +28,20 @@ test('layer status explains hidden, partial and empty results', () => {
   assert.match(semanticLayerStatus({ mode: 'aggregated', cluster_edges: [] }, .85, true), /view limits/);
   assert.doesNotMatch(semanticLayerStatus({ mode: 'direct', edges }, .85, true), /incomplete/);
 });
+
+test('server limits are distinct from a high display threshold or missing embeddings', () => {
+  assert.match(semanticLayerStatus({ semantic_node_limit: 300 }, .85, true), /300-node limit/);
+  assert.match(semanticLayerStatus({ semantic_budget_exhausted: true }, .85, true), /edge budget/);
+});
+
+test('layout ignores repeated references, self links and invisible metadata', async () => {
+  const { layoutSprings, forceDefaults } = await import(`data:text/javascript;base64,${Buffer.from(helpers + '\nexport {forceDefaults};').toString('base64')}`);
+  const meta = {kind:'shared_type',source:'b',target:'c'};
+  const links = [explicit, {...explicit,source:'b',target:'a'}, {...explicit,target:'a'},
+    {...explicit,source:'d',resolution:'broken'}, meta];
+  assert.deepEqual(layoutSprings(links, forceDefaults, true), [explicit]);
+  const tuned = {...forceDefaults, shared_type:.02};
+  assert.deepEqual(layoutSprings(links, tuned, false), [explicit]);
+  assert.deepEqual(layoutSprings(links, tuned, true), [explicit,meta]);
+  assert.deepEqual(layoutSprings(edges, tuned, false), edges);
+});

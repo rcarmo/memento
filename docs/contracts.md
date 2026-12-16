@@ -273,7 +273,7 @@ Current payload fields:
   * `embedding_revision`
   * `sqlite_vector_enabled`
 
-Direct graph snapshots include deterministic, non-canonical `semantic_similarity` edges from ready embeddings at the current repository revision. A `partial` aggregate embedding revision does not suppress valid pairs; stale, failed and missing rows are excluded. Each edge contains cosine `similarity`, `model_id` and `embedding_revision`, never the vector. Server generation uses a configurable candidate floor and bounded top-k/global limits; aggregate-first views omit semantic edges until expansion.
+Direct graph snapshots include deterministic, non-canonical `semantic_similarity` edges from compatible, ready item embeddings. A `partial` aggregate embedding revision does not suppress valid pairs; stale, failed and missing rows are excluded. Each edge contains cosine `similarity`, `model_id` and `embedding_revision`, never the vector. Server generation uses a configurable candidate floor and bounded top-k/global limits; aggregates can show inter-cluster mean similarity. Expanding a cluster ranks the members of the returned page together.
 
 The semantic-layer status reports available edges and incomplete embeddings; completed refresh jobs reload the snapshot. The configured `max_input_chars` limit counts Unicode characters in both in-process and subprocess service adapters, matching refresh truncation. The low-level GTE byte-limit API is unchanged.
 
@@ -861,8 +861,10 @@ The implemented service and optional tiers use these exact defaults and bounds.
 |---|---:|---:|
 | `semantic_neighbours` | `12` | `1..100` |
 | `semantic_min_similarity` | `0.75` | `-1..1` |
-| `semantic_edge_node_limit` | `300` | `1..2000` |
+| `semantic_edge_node_limit` | `2000` | `1..2000` |
 | `semantic_edge_limit` | `1500` | `1..12000` |
+
+The default semantic node limit covers the full 2,000-node direct view. An explicitly configured smaller limit still applies. When the server omits the layer because a snapshot exceeds that limit, it returns `semantic_node_limit`. When explicit links use up the edge budget, it returns `semantic_budget_exhausted: true`. Lowering the browser threshold cannot recover omitted pairs.
 
 The browser defaults to five neighbours per node and cosine `0.85`. Turning the semantic layer off hides all semantic edges, including selected-node highlights. Aggregate edges carry mean similarity when bounded semantic data is available. The worker yields between batches and runs until movement settles; force changes restart it from current positions. Cluster names remain visible, and the inspector deduplicates references by neighbouring concept. External URI/network links are not broken repository links. The optional Show Trash view applies original-namespace permissions.
 
