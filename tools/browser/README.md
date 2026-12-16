@@ -41,6 +41,6 @@ Chromium and WebKit fail when WebGL2 is unavailable. Firefox can be installed wi
 
 The audit prints its directory under `$MEMENTO_RUN_ROOT/ui-<engine>-<id>/`. `results.json` lists the cases and `environment.json` records the browser and tool versions. For a failed case, open the trace from the printed directory (if available) with `tools/browser/node_modules/.bin/playwright show-trace <trace.zip>`. Delete the run's disposable files after inspecting them. CI publishes only the case results and version information.
 
-The [UX inventory](../../docs/ux-feature-inventory.md) maps 28 Gherkin scenarios to existing evidence. `make ux-check` rejects missing/duplicate scenarios, renamed browser cases, missing Go tests and broken evidence paths. It validates bindings; it does not execute Gherkin steps. Partial and documented-only scenarios remain labelled as coverage gaps.
+The [UX inventory](../../docs/ux-feature-inventory.md) maps 30 Gherkin scenarios to existing evidence. `make ux-check` rejects missing/duplicate scenarios, renamed browser cases, missing Go tests and broken evidence paths. It validates bindings; it does not execute Gherkin steps. Partial and documented-only scenarios remain labelled as coverage gaps.
 
 `live-diagnostics-probe.mjs` is a separate opt-in production observation tool. It is not invoked by the reproducible suite.

@@ -28,3 +28,11 @@ Feature: Navigation, Markdown editing and proposal review
     When a writer or reviewer previews a related file
     Then the draft, change reason, proposal selection and unsent comment survive
     And locking clears results and prevents late replies from restoring them
+
+  @ux-editor-003
+  Scenario: One human admin token works across Editor, Proposals and Admin
+    Given an administrator issues the human token once
+    When the operator uses it in Editor, Proposals and Admin
+    Then the stored roles and namespace grants determine access
+    And there is no separate password, cookie or browser storage
+    And rotation invalidates only the old human token

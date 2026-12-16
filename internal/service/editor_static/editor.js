@@ -287,7 +287,7 @@ bar.addEventListener('click', event => {
 });
 markSection();
 $('login').onsubmit = run(async call => {
-  token = $('token').value;
+  token = $('token').value.trim();
   $('token').value = '';
   await list(call, '/');
   $('login').hidden = true;

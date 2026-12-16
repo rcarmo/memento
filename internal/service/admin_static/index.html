@@ -14,9 +14,9 @@
   <main>
     <section id="locked" class="card">
       <h1>Manage access</h1>
-      <p>The bearer credential stays in this tab's memory and is sent only to the admin API.</p>
+      <p>Use the same human token as Editor and Proposals, or an existing administrator token.</p>
       <form id="signIn">
-        <label>Admin bearer credential<input id="token" type="password" autocomplete="off" required></label>
+        <label>Admin token<input id="token" type="password" autocomplete="off" required></label>
         <button id="login">Open access manager</button>
       </form>
       <p id="loginError" class="warn" role="alert"></p>
@@ -46,7 +46,7 @@
   </dialog>
   <dialog id="secret" aria-labelledby="secretTitle">
     <h2 id="secretTitle">Save this credential now</h2>
-    <p>It cannot be shown again. Import it into the target instance's Piclaw keychain.</p>
+    <p id="secretHelp">It cannot be shown again. Import it into the target instance's Piclaw keychain.</p>
     <pre id="secretValue"></pre><pre id="configValue"></pre>
     <p id="copyResult" class="muted" role="status"></p>
     <div class="row"><button id="copy">Copy bundle</button><button id="closeSecret">I saved it</button></div>

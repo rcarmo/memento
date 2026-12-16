@@ -8,7 +8,7 @@ Operation names below are `memory_execute` operations. Use the corresponding dir
 
 ## Use the editor and review queue
 
-Open `/editor` to edit a Markdown body or `/editor/proposals` to review changes. Use HTTPS or a trusted loopback connection and sign in with your own bearer credential. A simulated graph identity grants no access. Each tab keeps its credential in memory. **Lock** clears the file tree, search results, saved previews, draft and queue from that tab. It cannot cancel an operation the server has already accepted.
+Open `/editor` to edit a Markdown body or `/editor/proposals` to review changes. Sign in with the [human admin token](access-management.md#one-human-admin-token) or a scoped bearer. A simulated graph identity grants no access. Each tab keeps its credential in memory. **Lock** clears the file tree, search results, saved previews, draft and queue from that tab. It cannot cancel an operation the server has already accepted.
 
 Use the top bar to switch between **Editor** and **Proposals**. Back and Forward work too. Your draft, reason for the change and unsent review comment stay in the tab. Opening **Graph** or **Admin** in the same tab ends the editor session. Open them in a separate tab if you need to keep a draft. A dimmed section is unavailable on this instance.
 

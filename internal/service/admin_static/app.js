@@ -1,6 +1,8 @@
 const $ = selector => document.querySelector(selector);
 const content = $('#content');
 const roles = ['reader', 'proposer', 'curator', 'admin'];
+// This name is a UI convention. Only stored roles and grants confer access.
+const human = 'human-admin';
 const publicReads = ['/skills/', '/public/'];
 const curated = ['/instances/', '/people/', '/projects/', '/services/', '/systems/', '/skills/'];
 const presets = {
@@ -137,7 +139,9 @@ function broadWarning(assignedRoles, reads) {
 }
 function principalList() {
   const selected = directory.principals.find(p => p.name === view.principal);
-  content.innerHTML = `<h1>Principals</h1>
+  const operator = directory.principals.find(p => p.name === human);
+  content.innerHTML = `<div class="row spread"><h1>Principals</h1>
+    <button id="humanToken">${operator ? 'Manage human token' : 'Create human token'}</button></div>
     <p class="muted">Manage credentials and inspect a principal's namespace grants.</p>
     <label id="principalChooser">Show principal<select id="principalFilter"><option value="">All principals</option>${directory.principals.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('')}</select></label>
     ${view.principal && !selected ? '<p class="warn">That principal no longer exists.</p>' : ''}
@@ -152,6 +156,16 @@ function principalList() {
         ${p.revoked ? '<button data-action="delete" class="danger">Delete</button>' : `<button data-action="${p.enabled ? 'disable' : 'enable'}">${p.enabled ? 'Disable' : 'Enable'}</button><button data-action="revoke" class="danger">Revoke credential</button>`}
       </div>`}
     </article>`).join('')}`;
+  $('#humanToken').onclick = run(async () => {
+    if (operator) {
+      changeView({ name: 'principals', principal: human });
+      return principalList();
+    }
+    if (!confirm('Create human-admin for Editor, Proposals and Admin? This token can manage access, read all files and review or publish changes under ' + curated.join(', ') + '.')) return;
+    const [assigned, reads, writes] = presets.admin;
+    const data = await post('principals', { name: human, roles: assigned, read_prefixes: reads, write_prefixes: writes });
+    showSecret(human, data.credential, { name: 'principals', principal: human });
+  });
   const filter = $('#principalFilter');
   filter.value = selected?.name || '';
   filter.onchange = run(async () => {
@@ -343,7 +357,14 @@ function showSecret(name, token, next) {
   returnTo = next;
   const cfg = { mcpServers: { memento: { url: location.origin + '/mcp', auth: 'bearer', bearerTokenKeychain: 'memento/diskstation/' + name, bearerTokenEnv: 'PICLAW_MCP_MEMENTO_TOKEN', lifecycle: 'lazy', directTools: false } } };
   $('#secretValue').textContent = token;
-  $('#configValue').textContent = JSON.stringify(cfg, null, 2);
+  const personal = name === human;
+  $('#secretTitle').textContent = personal ? 'Save your human token' : 'Save this credential now';
+  $('#secretHelp').textContent = personal
+    ? 'Use this token in Editor, Proposals and Admin. Save it in your password manager. It will not be shown again.'
+    : "It cannot be shown again. Import it into the target instance's Piclaw keychain.";
+  $('#configValue').hidden = personal;
+  $('#configValue').textContent = personal ? '' : JSON.stringify(cfg, null, 2);
+  $('#copy').textContent = personal ? 'Copy token' : 'Copy bundle';
   $('#secret').showModal();
 }
 function clearSecret() { for (const id of ['secretValue', 'configValue', 'copyResult']) $('#' + id).textContent = ''; }
@@ -358,7 +379,8 @@ $('#secret').addEventListener('close', () => {
 });
 $('#copy').onclick = async () => {
   try {
-    await navigator.clipboard.writeText($('#secretValue').textContent + '\n\n' + $('#configValue').textContent);
+    const config = $('#configValue').textContent;
+    await navigator.clipboard.writeText($('#secretValue').textContent + (config ? '\n\n' + config : ''));
     if ($('#secret').open) $('#copyResult').textContent = 'Copied.';
   } catch {
     if ($('#secret').open) $('#copyResult').textContent = 'Clipboard unavailable. Select and copy the values manually.';

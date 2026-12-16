@@ -44,7 +44,7 @@ The Go runtime serves the access manager at `/admin` and `/admin/namespaces` on 
 
 Lock clears page content and credential text, and ignores outstanding replies from the previous session. Closing the credential dialog, including Escape, clears the displayed secret. The [browser audit](evidence/ui-audit-2026-09-20.md) exercises this boundary against a disposable Go instance.
 
-Open `/admin` over HTTPS or loopback. Enter a managed administrator bearer credential. The browser:
+Open `/admin` and enter a managed administrator token. The browser:
 
 * keeps it only in JavaScript memory for the current tab;
 * sends it as `Authorization: Bearer ...` on every `/admin/api/*` request;
@@ -64,6 +64,12 @@ The form starts with editable presets:
 | Administrator | curator roles plus `admin` | `/` | shared writable namespaces |
 
 Every write prefix must be inside a readable prefix. Broad root access and `admin` are visibly called out before creation. When protected namespaces are configured, review any broad-root warning and add only the intended protected read prefixes.
+
+### One human admin token
+
+Sign in to **Admin** with an existing administrator token. Under **Principals**, choose **Create human token** and review the grants before confirming. Save the token when it appears. Enter that same token in **Editor**, **Proposals** or **Admin**. Leave transport configuration to the deployment. No username, password or cookie is involved.
+
+`human-admin` is a normal managed principal using the Administrator preset. The name confers no privileges. Use **Manage human token** to review or edit its grants, rotate a lost token or revoke it. Rotation invalidates the previous token immediately. Keep it separate from agent credentials: it is an administrator bearer, not a browser-only secret.
 
 ### Namespaces and effective access
 

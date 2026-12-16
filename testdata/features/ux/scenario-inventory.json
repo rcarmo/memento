@@ -86,12 +86,21 @@
         "real Go startup, filtering, metrics, semantics, forces and viewport",
         "refresh completion preserves semantic and filter settings"
       ],
-      "go_tests": [],
+      "go_tests": [
+        {
+          "file": "internal/graphdebug/semantic_test.go",
+          "name": "TestSemanticOverviewLargeDirect"
+        },
+        {
+          "file": "internal/graphdebug/semantic_test.go",
+          "name": "TestRankedScanMatchesExhaustive"
+        }
+      ],
       "evidence_paths": [
         "docs/evidence/ui-audit-2026-09-20.md",
         "internal/service/graph_static/app.js"
       ],
-      "notes": "Current direct evidence is browser-side. No Go test currently asserts the client-state preservation path."
+      "notes": "Tests scoped ranking above 300 nodes, explicit limits, rendering and filter preservation."
     },
     {
       "id": "ux-graph-005",
@@ -109,6 +118,10 @@
         {
           "file": "internal/graphdebug/cluster_test.go",
           "name": "TestClusterExpansionFixture"
+        },
+        {
+          "file": "internal/graphdebug/layout_test.go",
+          "name": "TestAggregateDisconnectedIslands"
         }
       ],
       "evidence_paths": [
@@ -666,6 +679,30 @@
         "tools/browser/editor-audit.mjs"
       ],
       "notes": "Uses the real file tree and scoped index with a deterministic test encoder. The browser also tests the disabled model control and late replies across a change of identity."
+    },
+    {
+      "id": "ux-editor-003",
+      "feature": "testdata/features/ux/editor/sections.feature",
+      "title": "One human admin token works across Editor, Proposals and Admin",
+      "status": "automated",
+      "browser_cases": [
+        "real editor, proposals and admin accept one human token"
+      ],
+      "go_tests": [
+        {
+          "file": "internal/service/admin_http_test.go",
+          "name": "TestAdminHTTPHandleCRUDAndActivity"
+        },
+        {
+          "file": "internal/service/editor_http_test.go",
+          "name": "TestEditorLiveAccess"
+        }
+      ],
+      "evidence_paths": [
+        "tools/browser/login-audit.mjs",
+        "docs/access-management.md"
+      ],
+      "notes": "Uses the existing managed bearer path. The token is shown once without an agent bundle, then rotated and checked separately from an ordinary reader."
     }
   ]
 }
