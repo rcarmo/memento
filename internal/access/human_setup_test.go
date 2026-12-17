@@ -118,3 +118,71 @@ func TestHumanSetupRollback(t *testing.T) {
 		t.Fatal("ignored closed store")
 	}
 }
+
+func TestResetHumanAdminSetup(t *testing.T) {
+	ctx := t.Context()
+	s, _ := syntheticStore(t)
+	token, err := s.SetupHumanAdmin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.Authenticate(ctx, token); err != nil || p == nil {
+		t.Fatal("missing human principal", err)
+	}
+	if removed, err := s.ResetHumanAdminSetup(ctx); err != nil || !removed {
+		t.Fatal("reset", removed, err)
+	}
+	if ok, err := s.HumanSetupAvailable(ctx); err != nil || !ok {
+		t.Fatal("setup remained closed", ok, err)
+	}
+	if p, err := s.Authenticate(ctx, token); err != nil || p != nil {
+		t.Fatal("old token survived", p, err)
+	}
+	if removed, err := s.ResetHumanAdminSetup(ctx); err != nil || removed {
+		t.Fatal("repeat reset", removed, err)
+	}
+	events, err := s.Audit(ctx, 10)
+	if err != nil || len(events) < 3 || events[0].Action != "principal.setup_reset" || events[1].Action != "principal.setup_reset" || events[2].Action != "principal.bootstrap" {
+		t.Fatal("reset audit missing", events, err)
+	}
+	if _, err := s.SetupHumanAdmin(ctx); err != nil {
+		t.Fatal("could not reclaim", err)
+	}
+}
+
+func TestResetHumanAdminSetupRollback(t *testing.T) {
+	ctx := t.Context()
+	for _, blocked := range []struct{ table, event string }{
+		{"access_credentials", "DELETE"},
+		{"access_principals", "DELETE"},
+		{"access_meta", "DELETE"},
+		{"access_audit", "INSERT"},
+	} {
+		t.Run(blocked.table, func(t *testing.T) {
+			s, _ := syntheticStore(t)
+			token, err := s.SetupHumanAdmin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = s.db.Exec("CREATE TRIGGER blocked BEFORE " + blocked.event + " ON " + blocked.table + " BEGIN SELECT RAISE(ABORT,'test'); END"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = s.ResetHumanAdminSetup(ctx); err == nil {
+				t.Fatal("reset ignored storage failure")
+			}
+			if p, err := s.Authenticate(ctx, token); err != nil || p == nil {
+				t.Fatal("failed reset was not atomic", err)
+			}
+			if ok, err := s.HumanSetupAvailable(ctx); err != nil || ok {
+				t.Fatal("failed reset changed claim state", ok, err)
+			}
+		})
+	}
+	s, _ := syntheticStore(t)
+	if _, err := s.db.Exec("DELETE FROM access_credentials; DROP TABLE access_principals"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ResetHumanAdminSetup(ctx); err == nil {
+		t.Fatal("reset ignored query failure")
+	}
+}

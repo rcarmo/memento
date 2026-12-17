@@ -43,6 +43,7 @@ func usage(stderr io.Writer) {
 	fmt.Fprintln(stderr, "usage: memento-go [--env-file PATH] --config PATH serve [uMCP transport options]")
 	fmt.Fprintln(stderr, "       memento-go [--env-file PATH] --config PATH status [--format json|prometheus|graphite] [--graphite-prefix PREFIX]\n       memento-go [--env-file PATH] --config PATH rebuild-index|audit [--path PATH]")
 	fmt.Fprintln(stderr, "       memento-go [--env-file PATH] --config PATH backup --output DIR")
+	fmt.Fprintln(stderr, "       memento-go [--env-file PATH] --config PATH reset-human-setup --principal human-admin")
 	fmt.Fprintln(stderr, "       memento-go [--env-file PATH] --config PATH rotate-master-key")
 	fmt.Fprintln(stderr, "       memento-go [--env-file PATH] --config PATH dream [--mode disabled|report_only|propose]")
 	fmt.Fprintln(stderr, "       memento-go [--env-file PATH] --config PATH restore --input DIR [--no-rebuild-derived]")
@@ -139,7 +140,7 @@ func runContext(ctx context.Context, args []string, input io.Reader, out, stderr
 		}
 		args = args[2:]
 	}
-	if len(args) < 3 || args[0] != "--config" || args[1] == "" || (args[2] != "serve" && args[2] != "status" && args[2] != "rebuild-index" && args[2] != "audit" && args[2] != "backup" && args[2] != "restore" && args[2] != "rotate-master-key" && args[2] != "dream") || (args[2] != "serve" && args[2] != "status" && args[2] != "audit" && args[2] != "backup" && args[2] != "restore" && args[2] != "rotate-master-key" && args[2] != "dream" && len(args) != 3) || (args[2] == "status" && len(args) != 3 && !(len(args) == 5 && args[3] == "--format" && (args[4] == "json" || args[4] == "prometheus" || args[4] == "graphite") || len(args) == 7 && args[3] == "--format" && args[4] == "graphite" && args[5] == "--graphite-prefix" && args[6] != "")) || (args[2] == "audit" && len(args) != 3 && !(len(args) == 5 && args[3] == "--path" && args[4] != "")) || (args[2] == "backup" && !(len(args) == 5 && args[3] == "--output" && args[4] != "")) || (args[2] == "dream" && len(args) != 3 && !(len(args) == 5 && args[3] == "--mode" && (args[4] == "disabled" || args[4] == "report_only" || args[4] == "propose"))) || (args[2] == "restore" && !(len(args) == 5 && args[3] == "--input" && args[4] != "" || len(args) == 6 && args[3] == "--input" && args[4] != "" && args[5] == "--no-rebuild-derived")) {
+	if len(args) < 3 || args[0] != "--config" || args[1] == "" || (args[2] != "serve" && args[2] != "status" && args[2] != "rebuild-index" && args[2] != "audit" && args[2] != "backup" && args[2] != "reset-human-setup" && args[2] != "restore" && args[2] != "rotate-master-key" && args[2] != "dream") || (args[2] != "serve" && args[2] != "status" && args[2] != "audit" && args[2] != "backup" && args[2] != "reset-human-setup" && args[2] != "restore" && args[2] != "rotate-master-key" && args[2] != "dream" && len(args) != 3) || (args[2] == "status" && len(args) != 3 && !(len(args) == 5 && args[3] == "--format" && (args[4] == "json" || args[4] == "prometheus" || args[4] == "graphite") || len(args) == 7 && args[3] == "--format" && args[4] == "graphite" && args[5] == "--graphite-prefix" && args[6] != "")) || (args[2] == "audit" && len(args) != 3 && !(len(args) == 5 && args[3] == "--path" && args[4] != "")) || (args[2] == "backup" && !(len(args) == 5 && args[3] == "--output" && args[4] != "")) || (args[2] == "reset-human-setup" && !(len(args) == 5 && args[3] == "--principal" && args[4] == "human-admin")) || (args[2] == "dream" && len(args) != 3 && !(len(args) == 5 && args[3] == "--mode" && (args[4] == "disabled" || args[4] == "report_only" || args[4] == "propose"))) || (args[2] == "restore" && !(len(args) == 5 && args[3] == "--input" && args[4] != "" || len(args) == 6 && args[3] == "--input" && args[4] != "" && args[5] == "--no-rebuild-derived")) {
 		usage(stderr)
 		return 2
 	}
@@ -246,7 +247,7 @@ func runContext(ctx context.Context, args []string, input io.Reader, out, stderr
 		fmt.Fprintln(stderr, "memento-go:", err)
 		return 1
 	}
-	if args[2] == "status" || args[2] == "rebuild-index" || args[2] == "audit" || args[2] == "backup" || args[2] == "dream" {
+	if args[2] == "status" || args[2] == "rebuild-index" || args[2] == "audit" || args[2] == "backup" || args[2] == "reset-human-setup" || args[2] == "dream" {
 		var payload map[string]any
 		var statusErr error
 		switch args[2] {
@@ -266,6 +267,10 @@ func runContext(ctx context.Context, args []string, input io.Reader, out, stderr
 				mode = args[4]
 			}
 			payload, statusErr = runtime.RunDream(ctx, mode, now())
+		case "reset-human-setup":
+			removed, e := runtime.ResetHumanAdminSetup(ctx)
+			statusErr = e
+			payload = map[string]any{"principal": "human-admin", "principal_removed": removed, "setup_available": statusErr == nil}
 		case "backup":
 			manifest, e := runtime.CreateBackup(ctx, args[4])
 			statusErr = e

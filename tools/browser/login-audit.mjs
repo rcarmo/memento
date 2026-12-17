@@ -8,14 +8,41 @@ export async function auditLogin(page, base) {
     await page.locator('#token').fill(token);
     await page.locator(path === '/admin' ? '#login' : '#login button').click();
   };
-  const reveal = async () => {
+  const reveal = async (copyWorks = true) => {
     await page.locator('#secret').waitFor();
-    const value = await page.textContent('#secretValue');
+    const value = await page.locator('#secretValue').inputValue();
     assert.ok(value.startsWith('memento_'));
-    assert.equal(await page.textContent('#configValue'), '');
+    assert.equal(await page.locator('#configValue').inputValue(), '');
+    assert.equal(await page.locator('#closeSecret').isDisabled(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#secret').isVisible(), true);
     await page.getByRole('button', { name: 'Copy token' }).waitFor();
+    await page.evaluate(success => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('blocked'); } } });
+      window.__copied = '';
+      document.execCommand = command => {
+        if (command !== 'copy' || !success) return false;
+        const selected = [...document.querySelectorAll('textarea')].find(field => field.selectionStart === 0 && field.selectionEnd === field.value.length);
+        window.__copied = selected?.value || document.activeElement?.value || '';
+        return true;
+      };
+    }, copyWorks);
+    await page.getByRole('button', { name: 'Copy token' }).click();
+    if (copyWorks) {
+      await page.locator('#copyResult').filter({ hasText: 'Copied.' }).waitFor();
+      assert.equal(await page.evaluate(() => window.__copied), value);
+    } else {
+      await page.locator('#copyResult').filter({ hasText: 'Clipboard blocked.' }).waitFor();
+      assert.equal(await page.evaluate(() => {
+        const field = document.querySelector('#secretValue');
+        return field.selectionStart === 0 && field.selectionEnd === field.value.length;
+      }), true);
+    }
+    assert.equal(await page.locator('#secret').isVisible(), true);
+    await page.locator('#savedSecret').check();
+    assert.equal(await page.locator('#closeSecret').isEnabled(), true);
     await page.click('#closeSecret');
-    assert.equal(await page.textContent('#secretValue'), '');
+    assert.equal(await page.locator('#secretValue').inputValue(), '');
     return value;
   };
   await page.goto(base + '/admin');
@@ -42,7 +69,7 @@ export async function auditLogin(page, base) {
   const card = page.locator('[data-principal="human-admin"]');
   page.once('dialog', d => d.accept());
   await card.getByRole('button', { name: 'Rotate credential' }).click();
-  const replacement = await reveal();
+  const replacement = await reveal(false);
   assert.ok(human !== replacement);
   await signIn('/editor', human);
   await page.locator('#error').waitFor();

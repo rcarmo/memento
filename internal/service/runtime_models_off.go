@@ -217,6 +217,7 @@ func buildModelsOffRuntime(ctx context.Context, config RuntimeConfig, options Mo
 			return nil, nil, err
 		}
 	}
+	runtime.ManagedAccess = managed
 	var managedIdentity ManagedIdentity
 	var graphManaged GraphManagedPolicies
 	if managed != nil {

@@ -53,3 +53,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #071018; paddi
   .card { padding: 12px }
   .admin-nav button { flex: 1 }
 }
+#secret textarea { width: 100%; resize: vertical; min-height: 3.2rem; padding: 11px; font: 0.92rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere }
+#secret textarea[rows="2"] { min-height: 4.1rem }
+#secret .save-confirm { display: flex; align-items: center; gap: 8px; padding: 10px 0 }
+#closeSecret { width: 100% }

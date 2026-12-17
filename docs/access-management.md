@@ -69,11 +69,21 @@ Every write prefix must be inside a readable prefix. Broad root access and `admi
 
 If you don't have an administrator token, set `MEMENTO_LAN_SETUP=1` in the daemon environment (or in the env file passed to `--env-file`) and restart. Managed access must be enabled. Only turn this on on a trusted LAN: the first person who reaches **Admin** from the LAN can claim the token. If you use a reverse proxy, restrict access at the proxy before enabling setup. Memento checks the direct connection's peer, not forwarding headers.
 
-Open **Admin** by its LAN IP address (or a hostname listed in `mcp.allowed_origins`) and choose **Claim human token**. Save the token when it appears, then use it to sign in to **Editor**, **Proposals** or **Admin**. The first successful claim closes setup, including after a restart. Remove the environment setting once you have signed in. If `human-admin` already exists, use an existing administrator to manage the token; LAN setup will not replace, re-enable or overwrite that principal.
+Open **Admin** by its LAN IP address (or a hostname listed in `mcp.allowed_origins`) and choose **Claim human token**. Save the token when it appears, then use it to sign in to **Editor**, **Proposals** or **Admin**. The reveal supports clipboard copy, a legacy copy fallback, manual selection and text download. Escape cannot close it, and the close button stays disabled until you confirm that the credential was saved.
+
+The first successful claim closes setup, including after a restart. Remove the environment setting once you have signed in. If `human-admin` already exists, use an existing administrator to manage the token; LAN setup will not replace, re-enable or overwrite that principal.
 
 If you already have an administrator token, the existing **Principals → Create human token** path works without enabling LAN setup.
 
 `human-admin` is a normal managed principal using the Administrator preset. The name confers no privileges. Use **Manage human token** to review or edit its grants, rotate a lost token or revoke it. Rotation invalidates the previous token immediately. Keep it separate from agent credentials: it is an administrator bearer, not a browser-only secret.
+
+If the first LAN reveal was lost and no human token exists to use, stop the service and back up the state. Run this explicit offline recovery command with the same config and secret file:
+
+```sh
+memento-go --env-file /run/secrets/memento.env --config /etc/memento/config.json reset-human-setup --principal human-admin
+```
+
+The command removes `human-admin`, its credential and the one-time claim marker in one transaction, leaving every other principal unchanged. It records an `operator-recovery` audit event. Restart with `MEMENTO_LAN_SETUP=1` before opening Admin again. This is a local operator command, not an HTTP endpoint.
 
 ### Namespaces and effective access
 

@@ -16,10 +16,11 @@ export async function auditAdminDirectory(page, base) {
   }, {name,action});
   const reveal = async () => {
     await page.locator('#secret').waitFor({state:'visible'});
-    const credential = await page.locator('#secretValue').innerText();
+    const credential = await page.locator('#secretValue').inputValue();
     assert.match(credential,/^memento_/);
+    await page.locator('#savedSecret').check();
     await page.locator('#closeSecret').click();
-    await page.waitForFunction(() => document.querySelector('#secretValue').textContent === '');
+    await page.waitForFunction(() => document.querySelector('#secretValue').value === '');
     return credential;
   };
   await page.goto(base + '/admin?view=create');

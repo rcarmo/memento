@@ -477,3 +477,46 @@ func TestRunWrapperAndMain(t *testing.T) {
 		t.Fatal("exit")
 	}
 }
+
+type humanSetupResetStub struct {
+	calls   int
+	removed bool
+	err     error
+}
+
+func (s *humanSetupResetStub) ResetHumanAdminSetup(context.Context) (bool, error) {
+	s.calls++
+	return s.removed, s.err
+}
+
+func TestRunResetHumanSetup(t *testing.T) {
+	oldLoad, oldBuild := loadConfig, buildRuntime
+	t.Cleanup(func() { loadConfig, buildRuntime = oldLoad, oldBuild })
+	runtime, server := stubRuntime(t)
+	reset := &humanSetupResetStub{removed: true}
+	runtime.ManagedAccess = reset
+	loadConfig = func(string) (service.RuntimeConfig, error) { return service.RuntimeConfig{}, nil }
+	buildRuntime = func(context.Context, service.RuntimeConfig, service.ModelsOffRuntimeOptions) (*service.Runtime, *umcp.Server, error) {
+		return runtime, server, nil
+	}
+	var out, stderr bytes.Buffer
+	if code := runContext(t.Context(), []string{"--config", "x", "reset-human-setup", "--principal", "human-admin"}, nil, &out, &stderr); code != 0 || stderr.Len() != 0 {
+		t.Fatal(code, out.String(), stderr.String())
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(out.Bytes(), &payload); err != nil || payload["principal"] != "human-admin" || payload["principal_removed"] != true || payload["setup_available"] != true {
+		t.Fatal(payload, err)
+	}
+	if reset.calls != 1 {
+		t.Fatal("reset calls", reset.calls)
+	}
+	for _, args := range [][]string{
+		{"--config", "x", "reset-human-setup"},
+		{"--config", "x", "reset-human-setup", "--principal", "other"},
+		{"--config", "x", "reset-human-setup", "--principal", "human-admin", "extra"},
+	} {
+		if code := runContext(t.Context(), args, nil, io.Discard, io.Discard); code != 2 {
+			t.Fatal(args, code)
+		}
+	}
+}

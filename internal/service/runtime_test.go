@@ -87,3 +87,9 @@ func TestRuntimeDrainCancellationStillCleansUp(t *testing.T) {
 	}
 	close(release)
 }
+
+func TestResetHumanAdminSetupRequiresManagedAccess(t *testing.T) {
+	if removed, err := (&Runtime{}).ResetHumanAdminSetup(t.Context()); err == nil || removed {
+		t.Fatal(removed, err)
+	}
+}

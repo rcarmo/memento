@@ -179,6 +179,9 @@ func TestBuildManagedModelsOffRuntime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if runtime.ManagedAccess == nil {
+		t.Fatal("managed access reset is unavailable")
+	}
 	principal, err := runtime.Jobs.Identity.AuthenticateHeaders(ctx, map[string]string{"authorization": "Bearer sandbox-token"})
 	if err != nil || principal == nil || principal.Name != "sandbox" {
 		t.Fatal(principal, err)

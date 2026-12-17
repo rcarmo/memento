@@ -58,3 +58,29 @@ func (s *Store) SetupHumanAdmin(ctx context.Context) (string, error) {
 	}
 	return token, nil
 }
+
+// ResetHumanAdminSetup is an offline operator recovery operation. It removes
+// the fixed human principal, its credential, and the one-time claim marker in
+// one transaction so MEMENTO_LAN_SETUP can issue a replacement. Call it only
+// after stopping the service and taking a backup.
+func (s *Store) ResetHumanAdminSetup(ctx context.Context) (bool, error) {
+	var removed bool
+	err := s.writeTransaction(ctx, func(tx *sql.Tx) error {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM access_principals WHERE name=?)", HumanAdmin).Scan(&exists); err != nil {
+			return err
+		}
+		removed = exists
+		if _, err := tx.ExecContext(ctx, "DELETE FROM access_credentials WHERE principal_name=?", HumanAdmin); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM access_principals WHERE name=?", HumanAdmin); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM access_meta WHERE key=?", humanSetupMarker); err != nil {
+			return err
+		}
+		return s.audit(ctx, tx, "operator-recovery", "principal.setup_reset", HumanAdmin, map[string]any{"principal_removed": exists})
+	})
+	return removed, err
+}

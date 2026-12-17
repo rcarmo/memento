@@ -388,23 +388,67 @@ async function activity() {
   const { events } = await api('activity');
   content.innerHTML = '<h1>Activity</h1>' + (events.map(e => `<div class="card"><b>${esc(e.action)}</b> · ${esc(e.target)}<div class="muted">${esc(e.actor)} · ${esc(e.created_at)}</div></div>`).join('') || '<p>No recorded activity.</p>');
 }
+function secretText() {
+  const token = $('#secretValue').value;
+  const config = $('#configValue').value;
+  return token + (config ? '\n\n' + config : '');
+}
+function selectSecret() {
+  const field = $('#secretValue');
+  field.focus();
+  field.select();
+  field.setSelectionRange(0, field.value.length);
+}
+function legacyCopy(value) {
+  const field = document.createElement('textarea');
+  field.value = value;
+  field.setAttribute('readonly', '');
+  field.style.position = 'fixed';
+  field.style.opacity = '0';
+  document.body.append(field);
+  field.select();
+  field.setSelectionRange(0, field.value.length);
+  let copied = false;
+  try { copied = document.execCommand?.('copy') === true; } catch {}
+  field.remove();
+  return copied;
+}
 function showSecret(name, token, next) {
   returnTo = next;
   const cfg = { mcpServers: { memento: { url: location.origin + '/mcp', auth: 'bearer', bearerTokenKeychain: 'memento/diskstation/' + name, bearerTokenEnv: 'PICLAW_MCP_MEMENTO_TOKEN', lifecycle: 'lazy', directTools: false } } };
-  $('#secretValue').textContent = token;
+  $('#secretValue').value = token;
   const personal = name === human;
   $('#secretTitle').textContent = personal ? 'Save your human token' : 'Save this credential now';
   $('#secretHelp').textContent = personal
-    ? 'Use this token in Editor, Proposals and Admin. Save it in your password manager. It will not be shown again.'
-    : "It cannot be shown again. Import it into the target instance's Piclaw keychain.";
-  $('#configValue').hidden = personal;
-  $('#configValue').textContent = personal ? '' : JSON.stringify(cfg, null, 2);
+    ? 'Use this token in Editor, Proposals and Admin. Copy or download it, then confirm that you saved it. Closing the page cannot recover a lost token.'
+    : "It cannot be shown again. Copy or download it, then confirm that you saved it.";
+  $('#configField').hidden = personal;
+  $('#configValue').value = personal ? '' : JSON.stringify(cfg, null, 2);
   $('#copy').textContent = personal ? 'Copy token' : 'Copy bundle';
+  $('#copyResult').textContent = 'Save the credential before closing this window.';
+  $('#savedSecret').checked = false;
+  $('#closeSecret').disabled = true;
   $('#secret').showModal();
+  selectSecret();
 }
-function clearSecret() { for (const id of ['secretValue', 'configValue', 'copyResult']) $('#' + id).textContent = ''; }
-$('#closeSecret').onclick = () => { clearSecret(); $('#secret').close(); };
-$('#secret').addEventListener('cancel', clearSecret);
+function clearSecret() {
+  $('#secretValue').value = $('#configValue').value = $('#copyResult').textContent = '';
+  $('#savedSecret').checked = false;
+  $('#closeSecret').disabled = true;
+}
+$('#savedSecret').onchange = () => { $('#closeSecret').disabled = !$('#savedSecret').checked; };
+$('#closeSecret').onclick = () => {
+  if (!$('#savedSecret').checked) {
+    $('#copyResult').textContent = 'Confirm that you saved the credential before closing.';
+    return;
+  }
+  clearSecret();
+  $('#secret').close();
+};
+$('#secret').addEventListener('cancel', event => {
+  event.preventDefault();
+  if ($('#secret').open) $('#copyResult').textContent = 'This credential is still available. Save it, confirm below, then close.';
+});
 $('#secret').addEventListener('close', () => {
   if ($('#secret').open) return;
   clearSecret();
@@ -413,14 +457,41 @@ $('#secret').addEventListener('close', () => {
   if (session && next) run(async () => { changeView(next, true); await render(); })();
 });
 $('#copy').onclick = async () => {
+  const value = secretText();
   try {
-    const config = $('#configValue').textContent;
-    await navigator.clipboard.writeText($('#secretValue').textContent + (config ? '\n\n' + config : ''));
+    if (!navigator.clipboard?.writeText) throw new Error('modern clipboard unavailable');
+    await navigator.clipboard.writeText(value);
     if ($('#secret').open) $('#copyResult').textContent = 'Copied.';
   } catch {
-    if ($('#secret').open) $('#copyResult').textContent = 'Clipboard unavailable. Select and copy the values manually.';
+    const copied = legacyCopy(value);
+    selectSecret();
+    if ($('#secret').open) $('#copyResult').textContent = copied
+      ? 'Copied.'
+      : 'Clipboard blocked. The token is selected: press Ctrl/Cmd+C, or use Download text.';
   }
 };
+$('#selectSecret').onclick = () => {
+  selectSecret();
+  $('#copyResult').textContent = 'Token selected. Press Ctrl/Cmd+C, or use Copy token again.';
+};
+$('#downloadSecret').onclick = () => {
+  const blob = new Blob([secretText() + '\n'], { type: 'text/plain;charset=utf-8' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = $('#secretTitle').textContent.includes('human') ? 'memento-human-admin-token.txt' : 'memento-credential.txt';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(link.href);
+  $('#copyResult').textContent = 'Download started. Confirm the file before closing.';
+};
+
+window.addEventListener('beforeunload', event => {
+  if ($('#secret').open && $('#secretValue').value) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+});
 
 async function render(refresh = true) {
   const requested = view;
