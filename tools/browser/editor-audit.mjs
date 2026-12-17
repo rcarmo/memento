@@ -132,7 +132,23 @@ export async function auditEditor(page, base) {
     await page.locator('#again').click();
     await status('draft');
     assert.match(await page.locator('#detail').innerText(), /Add a citation/);
-    await other.locator('#lock').click();
+    // A Lock must finish its server-side DELETE before accepting new input.
+    // Hold that response so this re-login tests the ordering on fast runners too.
+    let releaseLogout, logoutArrived;
+    const logoutHeld = new Promise(resolve => { releaseLogout = resolve; });
+    const logoutSent = new Promise(resolve => { logoutArrived = resolve; });
+    await other.route('**/auth/session', async route => {
+      if (route.request().method() !== 'DELETE') return route.continue();
+      logoutArrived();
+      await logoutHeld;
+      await route.continue();
+    });
+    try {
+      await other.locator('#lock').click();
+      await logoutSent;
+      assert.equal(await other.locator('#token').isDisabled(), true);
+      assert.equal(await other.locator('#login button').isDisabled(), true);
+    } finally { releaseLogout(); }
     await login('ui-writer-token', '#detail .badge', other);
     await other.getByRole('button', { name: 'Edit as new draft' }).click();
     await other.locator('#correction').filter({ hasText: 'Add a citation' }).waitFor();

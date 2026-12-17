@@ -43,6 +43,9 @@ function closePanel() {
   $('panel').replaceChildren();
   reviewed = undefined;
 }
+function setLoginEnabled(enabled) {
+  $('token').disabled = $('login').querySelector('button').disabled = !enabled;
+}
 function lock(logout = true) {
   clearInterval(sessionRefresh);
   sessionRefresh = undefined;
@@ -56,7 +59,7 @@ function lock(logout = true) {
   canPropose = false; routePending = false;
   for (const id of ['related', 'metadata', 'review', 'reload', 'audit', 'restricted']) $(id).hidden = true;
   $('login').hidden = $('empty').hidden = false;
-  $('login').inert = false;
+  setLoginEnabled(!logout);
   $('title').textContent = 'Select a Markdown file';
   $('path').value = '/';
   for (const id of ['identity', 'files', 'filepath', 'state', 'revision', 'count']) $(id).replaceChildren();
@@ -73,10 +76,9 @@ function lock(logout = true) {
   }
   if (logout) {
     const locked = epoch;
-    $('login').inert = true;
     browserSession('DELETE').catch(() => {
       if (locked === epoch) message('Could not end the browser session. Retry before leaving.');
-    }).finally(() => { if (locked === epoch) $('login').inert = false; });
+    }).finally(() => { if (locked === epoch) setLoginEnabled(true); });
   }
 }
 // One in-flight action per tab. Lock remains available and invalidates replies,
@@ -86,7 +88,8 @@ function run(fn) {
     event?.preventDefault();
     if (pending) return;
     const session = epoch;
-    main.inert = $('login').inert = pending = true;
+    main.inert = pending = true;
+    setLoginEnabled(false);
     message();
     try {
       await fn(async (action, data) => {
@@ -106,7 +109,8 @@ function run(fn) {
       message(error.message);
     } finally {
       if (session === epoch) {
-        main.inert = $('login').inert = pending = false;
+        main.inert = pending = false;
+        setLoginEnabled(true);
         if (routePending) restoreSection();
       }
     }
