@@ -1,6 +1,6 @@
 # Release
 
-[Memento 2.0.4](releases/v2.0.4.md) adds optional one-time LAN setup for the browser workspace. The `v1.0.0` transition from Python/Rust changed implementation-specific commands and environment variables. Mounted configuration, MCP clients and repository state did not need conversion.
+[Memento 2.0.5](releases/v2.0.5.md) adds optional one-time LAN setup for the browser workspace. The `v1.0.0` transition from Python/Rust changed implementation-specific commands and environment variables. Mounted configuration, MCP clients and repository state did not need conversion.
 
 ## Local release checklist
 
@@ -10,8 +10,8 @@ make audit
 make ui-setup # Add UI_INSTALL_FLAGS=--with-deps on a fresh Linux host
 make ui-test UI_REPEAT=2
 make performance model-test corpus-test
-make release-check MEMENTO_VERSION=2.0.4 SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
-make go-container-contract MEMENTO_VERSION=2.0.4
+make release-check MEMENTO_VERSION=2.0.5 SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+make go-container-contract MEMENTO_VERSION=2.0.5
 ```
 
 Compare CPU and allocation profiles on equivalent workloads and remove raw profiles, matching binaries and logs after analysis. Check the static archives and container metadata. Qualify changes on disposable state and keep publication separate from deployment.
@@ -34,7 +34,7 @@ The NAS release is CPU-only by explicit operator decision. Retained [Mesa 22 Vul
 
 The `main` branch CI runs the complete model-independent Go audit plus real-model/allocation gates on native amd64 and ARM64 runners, the 360-case Needle corpus on ARM64, and the replacement-container contract on amd64. The final pre-release result is recorded in [`docs/evidence/go-v1-validation-2026-09-19.md`](evidence/go-v1-validation-2026-09-19.md). The release workflow derives the cache key from `models/runtime-models.json`, restores or downloads the pinned `model-assets-v1` bundle, verifies the archive and each file digest, uploads the three source files once, and feeds that artifact to both native image builders. Each image build creates and verifies its architecture-independent FP32 Needle sidecar from the pinned NDL file.
 
-After local checks, publish `main` and verify its CI. Create an annotated tag at the checked commit. The release workflow builds both Linux images by digest and runs the quality and no-AVX gates before publishing the versioned OCI index. For `v2.0.4` the stable aliases are `2.0.4`, `2.0`, `2` and `latest`. The workflow attests provenance and attaches the SPDX JSON SBOM, both static archives and `SHA256SUMS` to the GitHub release. When present, `docs/releases/<tag>.md` supplies the notes. Verify the release assets and image digests before marking publication complete. Retention protects designated recovery releases and leaves registry manifests in place.
+After local checks, publish `main` and verify its CI. Create an annotated tag at the checked commit. The release workflow builds both Linux images by digest and runs the quality and no-AVX gates before publishing the versioned OCI index. For `v2.0.5` the stable aliases are `2.0.5`, `2.0`, `2` and `latest`. The workflow attests provenance and attaches the SPDX JSON SBOM, both static archives and `SHA256SUMS` to the GitHub release. When present, `docs/releases/<tag>.md` supplies the notes. Verify the release assets and image digests before marking publication complete. Retention protects designated recovery releases and leaves registry manifests in place.
 
 ## Runtime model asset policy
 

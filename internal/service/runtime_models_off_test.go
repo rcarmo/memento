@@ -189,6 +189,10 @@ func TestBuildManagedModelsOffRuntime(t *testing.T) {
 	if value, err := runtime.Jobs.Identity.AuthenticateHeaders(ctx, map[string]string{"authorization": "Bearer other"}); err != nil || value != nil {
 		t.Fatal(value, err)
 	}
+	icon, iconErr := runtime.HTTPHooks.Route(ctx, "GET", "/assets/memento/favicon.ico", nil, nil, "")
+	if iconErr != nil || icon == nil || icon.Status != 200 || icon.ContentType == nil || *icon.ContentType != "image/x-icon" {
+		t.Fatal(icon, iconErr)
+	}
 	response, err := server.Process(ctx, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`), umcp.RequestContext{Principal: "sandbox"})
 	if err != nil || response.Error != nil {
 		t.Fatal(response, err)

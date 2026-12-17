@@ -51,7 +51,7 @@ func (h editorHTTP) handle(ctx context.Context, method, route string, headers ma
 		}
 		return &umcp.HTTPResponse{Status: 200, Body: content, ContentType: &mime, Headers: [][2]string{
 			{"Cache-Control", "no-store"}, {"X-Content-Type-Options", "nosniff"}, {"Referrer-Policy", "no-referrer"},
-			{"Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"},
+			{"Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"},
 		}}, nil
 	}
 	action, ok := strings.CutPrefix(route, "/editor/api/")

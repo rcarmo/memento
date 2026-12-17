@@ -32,6 +32,20 @@ export async function auditNavigation(page, base) {
       name: key, path: paths[i], current: key === name ? 'page' : null,
     })));
     assert.equal(new URL(page.url()).pathname, paths[sections.indexOf(name)]);
+    const icons = await page.locator('head link[rel="icon"], head link[rel="apple-touch-icon"], head link[rel="manifest"]').evaluateAll(nodes =>
+      nodes.map(node => ({ rel: node.rel, href: new URL(node.href).pathname, type: node.type })));
+    assert.ok(icons.some(icon => icon.rel === 'icon' && icon.href.endsWith('/favicon.ico')));
+    assert.ok(icons.some(icon => icon.rel === 'icon' && icon.type === 'image/svg+xml'));
+    assert.ok(icons.some(icon => icon.rel === 'apple-touch-icon'));
+    const manifestLink = icons.find(icon => icon.rel === 'manifest');
+    assert.ok(manifestLink);
+    for (const icon of [...icons, { href: '/assets/memento/icon-192.png' }, { href: '/assets/memento/icon-512.png' }]) {
+      const response = await page.request.get(base + icon.href);
+      assert.equal(response.status(), 200, icon.href);
+    }
+    const manifest = await (await page.request.get(base + manifestLink.href)).json();
+    assert.equal(manifest.name, 'Memento');
+    assert.equal(manifest.icons.length, 2);
     for (const width of [1440, 861, 641, 390, 320]) {
       await page.setViewportSize({ width, height: 820 });
       const shape = await bar.evaluate(nav => {

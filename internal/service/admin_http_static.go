@@ -46,6 +46,6 @@ func (h AdminHTTP) staticResponse(relative string) *umcp.HTTPResponse {
 	}
 	return &umcp.HTTPResponse{Status: 200, Body: body, ContentType: &mime, Headers: append(adminHeaders[:len(adminHeaders):len(adminHeaders)],
 		[2]string{"Referrer-Policy", "no-referrer"},
-		[2]string{"Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"},
+		[2]string{"Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"},
 	)}
 }

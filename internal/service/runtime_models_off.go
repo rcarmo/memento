@@ -394,6 +394,9 @@ func buildModelsOffRuntime(ctx context.Context, config RuntimeConfig, options Mo
 		}
 	}
 	runtime.HTTPHooks.Route = func(ctx context.Context, method, path string, headers map[string]string, body []byte, peer string) (*umcp.HTTPResponse, error) {
+		if response := iconResponse(method, path); response != nil {
+			return response, nil
+		}
 		if path == "/editor" || strings.HasPrefix(path, "/editor/") {
 			return editor.handle(ctx, method, path, headers, body)
 		}

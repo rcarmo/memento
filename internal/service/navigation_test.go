@@ -66,6 +66,11 @@ func TestSectionNavigation(t *testing.T) {
 				if response.Status != 200 || !found || !closed || strings.Count(nav, `aria-current="page"`) != 1 || strings.Count(nav, `data-section=`) != len(sections) {
 					t.Fatalf("%s: invalid navigation: %s", page.route, nav)
 				}
+				for _, expected := range []string{`rel="icon" href="/assets/memento/favicon.ico"`, `rel="apple-touch-icon" href="/assets/memento/apple-touch-icon.png"`, `rel="manifest" href="/assets/memento/site.webmanifest"`} {
+					if !strings.Contains(body, expected) {
+						t.Errorf("%s missing %s", page.route, expected)
+					}
+				}
 				if strings.Contains(body, "isolated-nav-") || strings.Contains(body, "__GRAPH_") || strings.Contains(body, "__ADMIN_LINK__") {
 					t.Errorf("%s: exposed fixture data or unresolved template", page.route)
 				}
