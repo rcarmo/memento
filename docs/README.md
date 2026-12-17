@@ -1,6 +1,6 @@
 # Memento documentation
 
-Use the workflow guides for agent tasks, the contracts for exact arguments and the operations guide for service administration. See the [2.0.3 fixes](releases/v2.0.3.md) and [2.0 release notes](releases/v2.0.0.md) for the browser workspace and upgrade notes. Dated reports record earlier runtime changes and deployments.
+Use the workflow guides for agent tasks, the contracts for exact arguments and the operations guide for service administration. See the [2.0.4 fixes](releases/v2.0.4.md) and [2.0 release notes](releases/v2.0.0.md) for the browser workspace and upgrade notes. Dated reports record earlier runtime changes and deployments.
 
 ## Pure-Go replacement
 

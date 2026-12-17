@@ -52,6 +52,13 @@ body > #app { flex:1; min-height:0 }
 .controls > label.check {display:flex;align-items:center;font-size:12px;letter-spacing:normal}
 .controls > label.check input {width:auto}
 .empty-view {position:absolute;top:var(--view-y);left:var(--view-x);transform:translate(-50%,-50%);color:var(--muted);pointer-events:none}
+.graph-loading {position:absolute;z-index:8;top:var(--view-y);left:var(--view-x);width:min(420px,calc(100% - 40px));transform:translate(-50%,-50%);padding:16px 18px;background:var(--glass-strong);border:1px solid var(--line-hot);border-radius:12px;box-shadow:var(--shadow);backdrop-filter:blur(8px);pointer-events:none}
+.graph-loading-heading {display:flex;justify-content:space-between;gap:16px;font-weight:650;color:var(--text)}
+.graph-loading-heading span:last-child {font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
+.graph-loading-track {height:6px;margin:11px 0;background:rgba(133,174,198,.16);border-radius:99px;overflow:hidden}
+.graph-loading-track i {display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--teal),var(--semantic));transition:width 180ms ease;animation:graph-progress-pulse 1.2s ease-in-out infinite alternate}
+.graph-loading p {margin:0;color:var(--muted);font-size:12px}
+@keyframes graph-progress-pulse {from{filter:brightness(.85)}to{filter:brightness(1.2)}}
 .line.shared {background:var(--teal);opacity:.7}
 
 .app:has(.panel-toggle) .legend {left:var(--view-x);width:max-content;max-width:calc(100% - 650px)}

@@ -87,7 +87,7 @@ The debugger is disabled by default and unauthenticated when enabled. It is mean
 
 Memento ships as a non-root, pure-Go multi-architecture container. Start with [`examples/config.v1.json`](examples/config.v1.json), set `MEMENTO_ADMIN_MASTER_KEY`, then use [`docs/operations.md`](docs/operations.md) for deployment, health checks, backup and recovery. [`docs/access-management.md`](docs/access-management.md) covers the dedicated admin/curator profile split, Piclaw and Pi MCP configuration, `/admin`, direct MCP access tools, one-time credentials and explicit container master-key rotation.
 
-[Memento 2.0.3](docs/releases/v2.0.3.md) builds static amd64-v1 and arm64 binaries and a non-root distroless image for `ghcr.io/rcarmo/memento`:
+[Memento 2.0.4](docs/releases/v2.0.4.md) builds static amd64-v1 and arm64 binaries and a non-root distroless image for `ghcr.io/rcarmo/memento`:
 
 ```bash
 python3 tools/prepare_runtime_models.py
@@ -98,8 +98,8 @@ make ui-test UI_REPEAT=2
 make performance
 make model-test
 make corpus-test
-make release-check MEMENTO_VERSION=2.0.3 SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
-make go-container-contract MEMENTO_VERSION=2.0.3
+make release-check MEMENTO_VERSION=2.0.4 SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+make go-container-contract MEMENTO_VERSION=2.0.4
 ```
 
 The browser gate requires Node 22.23.1 and the locked Playwright dependencies. It runs against disposable local Go fixtures without production credentials or model files; [browser test instructions](tools/browser/README.md) cover setup, focused runs and failure artifacts.

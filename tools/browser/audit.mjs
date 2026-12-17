@@ -139,7 +139,7 @@ try {
  await check('slow overview cannot overwrite principal simulation',async(page)=>{
   let first=true,release,finished;const held=new Promise(r=>release=r),handled=new Promise(r=>finished=r);
   await page.route('**/graph/api/v1/overview',async r=>{if(first){first=false;await held;await r.fulfill({json:{mode:'direct',nodes:[fixtureNode('LEAK')],edges:[],clusters:[],diagnostics:[],revisions:{}}}).catch(()=>{});finished()}else await r.continue()});
-  await page.goto(base+'/graph');await page.getByLabel('View as',{exact:false}).selectOption('projects-reader');await waitNodes(page,40);release();await handled;await rendered(page);assert.equal(await nodes(page),40);assert.equal(await page.locator('.toast-error').count(),0);
+  await page.goto(base+'/graph');await page.locator('.graph-loading').filter({hasText:'Requesting graph snapshot'}).waitFor();assert.equal(await page.locator('.graph-loading [role=progressbar]').getAttribute('aria-valuenow'),'15');await page.getByLabel('View as',{exact:false}).selectOption('projects-reader');await waitNodes(page,40);await page.locator('.graph-loading').waitFor({state:'hidden'});release();await handled;await rendered(page);assert.equal(await nodes(page),40);assert.equal(await page.locator('.toast-error').count(),0);
  });
  await check('refresh selected/visible/full confirmation and error handling',async(page)=>{
   await page.route('**/graph/api/v1/embeddings/status',r=>r.fulfill({json:{available:true,alive:true,completed:0}}));const requests=[];
@@ -201,7 +201,8 @@ try {
   await page.clock.install();
   let completed=0;await page.route('**/graph/api/v1/embeddings/status',r=>r.fulfill({json:{available:true,alive:true,completed,embedding_revision:'partial'}}));
   await graph(page);await page.getByLabel('Show semantic layer',{exact:true}).check();await page.locator('.controls label').filter({hasText:/^Type/}).locator('select').selectOption('skill');await waitNodes(page,40);completed=1;
-  const reload=page.waitForResponse(r=>r.url().endsWith('/api/v1/overview'));await page.clock.fastForward(15001);await reload;await waitNodes(page,40);assert.equal(await page.getByLabel('Show semantic layer',{exact:true}).isChecked(),true);await page.waitForFunction(()=>window.__mementoGraphScene.edges.some(e=>e.kind==='semantic_similarity'));
+  let release,started;const held=new Promise(r=>release=r),requested=new Promise(r=>started=r);await page.route('**/graph/api/v1/overview',async r=>{started();await held;await r.continue().catch(()=>{})});
+  await page.clock.fastForward(15001);await requested;await page.locator('.graph-loading').filter({hasText:'Refreshing graph snapshot'}).waitFor();release();await waitNodes(page,40);await page.locator('.graph-loading').waitFor({state:'hidden'});assert.equal(await page.getByLabel('Show semantic layer',{exact:true}).isChecked(),true);await page.waitForFunction(()=>window.__mementoGraphScene.edges.some(e=>e.kind==='semantic_similarity'));
   assert.ok(await scene(page,()=>window.__mementoGraphScene.edgeGroup.children.some(line=>line.material.isLineDashedMaterial && line.geometry.getAttribute('lineDistance')?.count>0)));
  });
  await check('diagnostic scope, target navigation, retry, versions and alignment',async(page)=>{await page.clock.install();await graph(page);await auditDiagnostics(page)});

@@ -177,10 +177,18 @@ function App() {
   const [perf, setPerf] = useState({});
   const [contextLost, setContextLost] = useState(false);
   const [timing, setTiming] = useState({});
+  const [loading, setLoading] = useState(null);
+  const [loadingTick, setLoadingTick] = useState(0);
   const [refresh, setRefresh] = useState(null);
   const refreshRef = useRef(null);
   const [principals, setPrincipals] = useState([]);
   const [simulatedPrincipal, setSimulatedPrincipal] = useState(graphApi.initialPrincipal || "");
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setInterval(() => setLoadingTick(performance.now()), 250);
+    return () => clearInterval(timer);
+  }, [Boolean(loading)]);
+
   useEffect(() => {
     const link = document.querySelector('.memento-nav [data-section="admin"][href]');
     if (link) link.href = simulatedPrincipal ? "/admin?principal=" + encodeURIComponent(simulatedPrincipal) : "/admin";
@@ -224,9 +232,13 @@ function App() {
     overviewAbort.current?.abort();
     const controller = new AbortController();
     overviewAbort.current = controller;
+    const started = performance.now();
+    setLoading({ request, stage: refreshing ? "Refreshing graph snapshot" : "Requesting graph snapshot", detail: "Waiting for the server to build the permitted node and edge view…", percent: 15, started });
     try {
       const { payload, elapsed, bytes } = await graphApi.overview({ signal: controller.signal });
       if (request !== overviewRequest.current) return;
+      const count = (payload.mode === "aggregated" ? payload.clusters : payload.nodes)?.length || 0;
+      setLoading({ request, stage: "Preparing graph", detail: `${count} visible items received. Preparing geometry and relationships…`, percent: 70, started });
       setTiming({ fetch: elapsed, bytes });
       if (refreshing && scene.current) {
         // Refresh updates evidence; preserve the current orbit and live coordinates.
@@ -241,7 +253,10 @@ function App() {
       setError(null);
       return payload;
     } catch (e) {
-      if (e.name !== "AbortError" && request === overviewRequest.current) setError(e.message);
+      if (e.name !== "AbortError" && request === overviewRequest.current) {
+        setError(e.message);
+        setLoading(null);
+      }
     }
   }
 
@@ -552,6 +567,13 @@ function App() {
       s.setGraph(filtered, displayEdges, {sizeMetric:effectiveSizeMetric(graph,sizeMetric), forces, semanticAlpha,
         clusters:graph.clusters, layoutEdges, fit:!saved});
       if (saved) s.restoreCamera(saved);
+      if (loading?.request) {
+        const request = loading.request;
+        setLoading({ ...loading, stage: "Drawing graph", detail: "The snapshot is ready. Drawing the first frame…", percent: 95 });
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (request === overviewRequest.current) setLoading(current => current?.request === request ? null : current);
+        }));
+      }
     } else {
       const restart = s.settings.layoutEdges !== layoutEdges || s.settings.forces !== forces;
       Object.assign(s.settings,{layoutEdges,forces});
@@ -1012,6 +1034,11 @@ function App() {
         h("span", {}, [h("i", { class: "line selected-outgoing" }), "selected outgoing"]),
       ]),
       contextLost && h("div", { class: "toast-error", role: "status" }, "Graphics context lost. Waiting for WebGL to recover…"),
+      loading && h("div", { class: "graph-loading", role: "status", "aria-live": "polite", "data-stage": loading.stage }, [
+        h("div", { class: "graph-loading-heading" }, [h("span", {}, loading.stage), h("span", {}, `${Math.max(0, (loadingTick || performance.now()) - loading.started).toFixed(0)} ms`)]),
+        h("div", { class: "graph-loading-track", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": loading.percent }, h("i", { style: `width:${loading.percent}%` })),
+        h("p", {}, loading.detail),
+      ]),
       !contextLost && error && h("div", { class: "toast-error", onClick: () => setError(null) }, error),
     ]),
     h(
