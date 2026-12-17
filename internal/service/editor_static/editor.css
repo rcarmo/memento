@@ -24,9 +24,9 @@ p, label, #count, #status, #identity, code { color: var(--muted); font-size: .88
 code { font: 12px var(--mono); overflow-wrap: anywhere }
 small { color: var(--teal); font-weight: 600; letter-spacing: .08em }
 label { display: grid; gap: 6px }
-#login, main { background: var(--deep); border: 1px solid var(--line); box-shadow: 0 20px 60px #0005; border-radius: 16px }
-#login { margin: auto; width: min(390px, 94vw); display: grid; gap: 16px; padding: 26px }
-#login h1 { font-size: 1.55rem }
+#signedOut, main { background: var(--deep); border: 1px solid var(--line); box-shadow: 0 20px 60px #0005; border-radius: 16px }
+#signedOut { margin: auto; width: min(390px, 94vw); display: grid; gap: 16px; padding: 26px }
+#signedOut h1 { font-size: 1.55rem }
 #error { color: var(--gold); padding: 9px 16px; text-align: center; background: #2a231b }
 main { margin: 15px; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(230px, 21%) minmax(0, 1fr); overflow: hidden; position: relative }
 main:has(#reviewer:not([hidden])) { grid-template-columns: minmax(230px,21%) minmax(0,1fr) minmax(330px,32%) }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { signIn } from './sign-in.mjs';
 
 // Check the section bar independently of local controls (including the
 // second navigation landmark on the admin page) and sign-in state.
@@ -83,7 +84,7 @@ export async function auditNavigation(page, base) {
   await page.getByLabel('Show Trash').waitFor();
   await page.getByRole('button', { name:'Overview', exact:true }).waitFor();
   await link('editor').click();
-  await page.locator('#login button').waitFor();
+  await page.locator('#signInLink').waitFor();
   await check('editor');
   await link('proposals').focus();
   await page.keyboard.press('Enter');
@@ -96,8 +97,7 @@ export async function auditNavigation(page, base) {
   await link('admin').click();
   await page.locator('#locked').waitFor();
   await check('admin');
-  await page.locator('#token').fill('ui-admin-token');
-  await page.locator('#login').click();
+  await signIn(page, 'ui-admin-token');
   await page.locator('#content .card').first().waitFor();
   await page.locator('[data-view=create]').click();
   await page.locator('[data-view=create][aria-current=page]').waitFor();
@@ -108,7 +108,7 @@ export async function auditNavigation(page, base) {
   await page.goBack();
   await page.locator('#app').waitFor({state:'visible'});
   assert.notEqual(await page.locator('#content').textContent(), '');
-  assert.equal(await page.locator('#token').inputValue(), '');
+  assert.equal(await page.locator('#token').count(), 0);
   await page.goForward();
   await link('graph').and(bar.locator('[aria-current=page]')).waitFor();
   await checkDraw();

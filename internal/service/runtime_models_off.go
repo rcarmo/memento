@@ -402,6 +402,9 @@ func buildModelsOffRuntime(ctx context.Context, config RuntimeConfig, options Mo
 		if response, routeErr := sessions.Handle(ctx, method, path, headers, body, peer); response != nil || routeErr != nil {
 			return response, routeErr
 		}
+		if response := navigation.loginPage(method, path); response != nil {
+			return response, nil
+		}
 		if response := iconResponse(method, path); response != nil {
 			return response, nil
 		}

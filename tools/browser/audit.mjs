@@ -9,6 +9,7 @@ import path from 'node:path';
 import { auditAdminDirectory } from './admin-audit.mjs';
 import { auditSearch } from './search-audit.mjs';
 import { auditLogin } from './login-audit.mjs';
+import { signIn } from './sign-in.mjs';
 import { auditEditor } from './editor-audit.mjs';
 import { auditDense, auditFiltering } from './graph-audit.mjs';
 import { auditNavigation } from './navigation-audit.mjs';
@@ -159,8 +160,9 @@ try {
  await check('scene disposal stops animation and removes overlay DOM',async(page)=>{await graph(page);await page.evaluate(()=>window.__mementoGraphScene.dispose());assert.equal(await page.locator('.node-label,.cluster-label').count(),0);const frame=await scene(page,()=>window.__mementoGraphScene.lastFrame);await rendered(page);assert.equal(await scene(page,()=>window.__mementoGraphScene.lastFrame),frame)});
  await check('WebGL unavailable produces a visible diagnostic',async(page)=>{await page.addInitScript(()=>{const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:get.call(this,type,...args)}});await page.goto(base+'/graph');await page.locator('.toast-error').filter({hasText:'WebGL2 is unavailable'}).waitFor()});
  await check('real admin authentication, principal lifecycle, credential secrecy and activity',async(page)=>{
-  await page.goto(base+'/admin');await page.locator('#token').fill('ui-reader-token');await page.locator('#login').click();await page.locator('#loginError').filter({hasText:'admin bearer credential required'}).waitFor();
-  await page.locator('#token').fill('ui-admin-token');await page.locator('#login').click();await page.locator('#content .card').first().waitFor();assert.equal(await page.locator('#token').inputValue(),'');
+  await page.goto(base+'/admin');await signIn(page,'ui-reader-token');await page.locator('#loginError').filter({hasText:'does not have administrator access'}).waitFor();
+  assert.equal((await page.request.get(base+'/admin/api/principals')).status(),401);
+  await signIn(page,'ui-admin-token');await page.locator('#content .card').first().waitFor();assert.equal(await page.locator('#token').count(),0);
   await page.getByRole('button',{name:'Create',exact:true}).click();await page.locator('#name').fill('ui-created');await page.locator('#preset').selectOption('reader');await page.locator('#create').click();await page.locator('#secret').waitFor({state:'visible'});const token=(await page.locator('#secretValue').inputValue()).trim();assert.ok(token.length>20);
   await page.locator('#savedSecret').check();await page.locator('#closeSecret').click();assert.equal(await page.locator('#secretValue').inputValue(),'');
   const api=async(action,body={})=>page.evaluate(async({action,body})=>{const r=await fetch('/admin/api/principals/ui-created/'+action,{method:'POST',headers:{Authorization:'Bearer ui-admin-token','Content-Type':'application/json'},body:JSON.stringify(body)});return {status:r.status,body:await r.json()}},{action,body});
@@ -177,7 +179,7 @@ try {
  await check('admin buttons, errors, rename, rotation, copy, Escape and stale session responses',async(page,context)=>{
   if(engine==='chromium')await context.grantPermissions(['clipboard-read','clipboard-write']);
   else await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.auditClipboard=value},readText:async()=>window.auditClipboard}}));
-  await page.goto(base+'/admin');await page.locator('#token').fill('ui-admin-token');await page.locator('#login').click();await page.locator('#content .card').first().waitFor();
+  await page.goto(base+'/admin');await signIn(page,'ui-admin-token');await page.locator('#content .card').first().waitFor();
   await page.getByRole('button',{name:'Create',exact:true}).click();await page.locator('#name').fill('ui-buttons');await page.locator('#create').click();await page.locator('#secret').waitFor({state:'visible'});const secret=await page.locator('#secretValue').inputValue();
   await page.locator('#copy').click();assert.ok((await page.evaluate(()=>navigator.clipboard.readText())).includes(secret));
   await page.keyboard.press('Escape');assert.equal(await page.locator('#secret').isVisible(),true);await page.locator('#savedSecret').check();await page.locator('#closeSecret').click();await page.waitForFunction(()=>document.querySelector('#secretValue').value==='');

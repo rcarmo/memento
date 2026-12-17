@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { signIn } from './sign-in.mjs';
 
 // Exercise the real scoped index. The test encoder ranks one permitted and
 // one protected document equally for 'recovery'; only administrators see both.
@@ -6,8 +7,7 @@ export async function auditSearch(page, base) {
   const origins = new Set();
   page.on('request', request => origins.add(new URL(request.url()).origin));
   const login = async (role, n) => {
-    await page.fill('#token', `ui-${role}-token`);
-    await page.click('#login button');
+    await signIn(page, `ui-${role}-token`);
     await page.locator('#files file-tree-container').waitFor();
     assert.equal(await page.textContent('#count'), String(n));
   };
@@ -79,23 +79,24 @@ export async function auditSearch(page, base) {
     json.data.semantic = false;
     await route.fulfill({ response, json });
   });
-  let release, arrived;
+  let release, arrived, completed;
+  const delivered = new Promise(resolve => { completed = resolve; });
   const gate = new Promise(resolve => { release = resolve; });
   const fetched = new Promise(resolve => { arrived = resolve; });
   await page.route('**/editor/api/search', async route => {
     const response = await route.fetch();
     arrived((await response.json()).data.results[0].path);
     await gate;
-    await route.fulfill({ response });
+    await route.fulfill({ response }).catch(() => {}); // The prior document may have been discarded.
+    completed();
   });
-  const returned = page.waitForResponse(r => r.url().endsWith('/editor/api/search'));
   await page.check('#searchForm [value=lexical]');
   await page.fill('#query', 'Confidential');
   await page.click('#searchForm button');
   assert.equal(await fetched, '/private/node-002.md');
   await page.click('#lock');
   await login('reader', 40);
-  release(); await (await returned).finished();
+  release(); await delivered;
   await page.unroute('**/editor/api/search');
   await page.unroute('**/editor/api/tree');
   await page.click('#searchFiles');

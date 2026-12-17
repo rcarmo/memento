@@ -14,11 +14,8 @@
   <main>
     <section id="locked" class="card">
       <h1>Manage access</h1>
-      <p>Use the same human token as Editor and Proposals, or an existing administrator token.</p>
-      <form id="signIn">
-        <label>Admin token<input id="token" type="password" autocomplete="off" required></label>
-        <button id="login">Open access manager</button>
-      </form>
+      <p>Administrator access is required.</p>
+      <a id="signInLink" href="/login?return=%2Fadmin">Sign in</a>
       <form id="humanSetup" hidden>
         <p>LAN setup is enabled. Claim the first human admin token for Editor, Proposals and Admin.</p>
         <button id="claimHumanToken">Claim human token</button>
@@ -58,6 +55,6 @@
     <label class="save-confirm"><input id="savedSecret" type="checkbox"> I saved this credential somewhere safe</label>
     <button id="closeSecret" disabled>Close after saving</button>
   </dialog>
-  <script src="/admin/app.js" defer></script>
+  <script type="module" src="/admin/app.js"></script>
 </body>
 </html>

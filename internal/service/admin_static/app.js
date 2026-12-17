@@ -1,3 +1,5 @@
+import { browserSession, loginLink } from '/auth/browser.js';
+
 const $ = selector => document.querySelector(selector);
 const content = $('#content');
 const roles = ['reader', 'proposer', 'curator', 'admin'];
@@ -98,8 +100,10 @@ function lock(message = '', logout = true) {
   session?.abort.abort();
   session = directory = policyDraft = returnTo = null;
   busy = false;
-  $('#token').value = '';
-  $('#login').disabled = $('#claimHumanToken').disabled = false;
+  $('#signInLink').href = loginLink();
+  $('#signInLink').textContent = 'Sign in';
+  $('#signInLink').hidden = logout;
+  $('#claimHumanToken').disabled = logout;
   $('#lock').hidden = $('#app').hidden = true;
   $('#locked').hidden = false;
   $('#loginError').textContent = message;
@@ -111,48 +115,41 @@ function lock(message = '', logout = true) {
   clearError();
   content.replaceChildren();
   if (logout) {
-    $('#login').disabled = true;
-    browserSession('DELETE').catch(() => {
-      $('#loginError').textContent = 'Could not end the browser session. Reload to retry.';
-    }).finally(() => { if (!session) $('#login').disabled = false; });
+    browserSession('DELETE').then(() => {
+      $('#signInLink').hidden = $('#claimHumanToken').disabled = false;
+    }).catch(() => {
+      $('#lock').hidden = false;
+      $('#loginError').textContent = 'Could not sign out. Choose Lock to retry.';
+    });
   }
 }
 $('#lock').onclick = () => lock();
 window.addEventListener('pagehide', () => lock('', false));
-async function browserSession(method = 'GET', credential = undefined) {
-  const response = await fetch('/auth/session', {
-    method, cache: 'no-store', credentials: 'same-origin', redirect: 'error',
-    headers: method === 'POST' ? { 'Content-Type': 'application/json' } : {},
-    body: method === 'POST' ? JSON.stringify(credential === undefined ? {} : { credential }) : undefined,
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(result.error || 'Browser session unavailable.');
-    error.status = response.status;
-    throw error;
-  }
-  return result;
-}
 function scheduleSessionRefresh(owner) {
   clearInterval(sessionRefresh);
   sessionRefresh = setInterval(() => browserSession('GET').catch(error => {
     if (owner === session && error.status === 401) lock('', false);
   }), 60_000);
 }
-async function signInToken(credential) {
+async function resume() {
   if (session || setupRequest) return;
   const owner = { abort: new AbortController() };
   session = owner;
-  $('#token').value = '';
-  $('#login').disabled = true;
+  $('#signInLink').href = loginLink();
   $('#loginError').textContent = '';
   try {
-    if (credential === undefined) {
-      try { await browserSession(); } catch (error) {
-        if (error.status !== 401) throw error;
-        await browserSession('POST');
-      }
-    } else await browserSession('POST', credential);
+    let status;
+    try { status = await browserSession(); } catch (error) {
+      if (session !== owner) return;
+      if (error.status !== 401) throw error;
+      status = await browserSession('POST');
+    }
+    if (session !== owner) return;
+    if (!status.principal.roles.includes('admin')) {
+      lock('This session does not have administrator access.', false);
+      $('#signInLink').textContent = 'Sign in with a different token';
+      return;
+    }
     directory = await api('namespaces');
     await render(false);
     if (session !== owner) return;
@@ -160,15 +157,11 @@ async function signInToken(credential) {
     $('#locked').hidden = true;
     $('#lock').hidden = $('#app').hidden = false;
   } catch (error) {
-    if (session === owner) lock(credential === undefined && error.status === 401 ? '' : error.message, false);
+    if (session === owner) lock(error.status === 401 ? '' : error.message, false);
   }
 }
-$('#signIn').onsubmit = event => {
-  event.preventDefault();
-  void signInToken($('#token').value.trim());
-};
-window.addEventListener('pageshow', event => { if (event.persisted) void signInToken(); });
-void signInToken();
+window.addEventListener('pageshow', event => { if (event.persisted) void resume(); });
+void resume();
 
 const setupForm = $('#humanSetup');
 async function setupFetch(method, signal) {
@@ -182,7 +175,7 @@ setupForm.onsubmit = async event => {
   if (setupForm.hidden || setupRequest || session || !confirm('Claim the human admin token for this instance? Save it when it appears; it will only be shown once.')) return;
   const owner = new AbortController();
   setupRequest = owner;
-  $('#login').disabled = $('#claimHumanToken').disabled = true;
+  $('#signInLink').hidden = $('#claimHumanToken').disabled = true;
   $('#loginError').textContent = '';
   try {
     const response = await setupFetch('POST', owner.signal);
@@ -197,7 +190,7 @@ setupForm.onsubmit = async event => {
   } finally {
     if (setupRequest === owner) {
       setupRequest = null;
-      $('#login').disabled = $('#claimHumanToken').disabled = false;
+      $('#signInLink').hidden = $('#claimHumanToken').disabled = false;
     }
   }
 };

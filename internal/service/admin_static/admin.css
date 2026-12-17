@@ -18,7 +18,7 @@ p { margin: 8px 0 14px }
 a { color: var(--accent) }
 button, input, select { font: inherit; color: inherit; padding: 8px 11px; border: 1px solid var(--border); border-radius: 7px; background: #071018 }
 button { cursor: pointer; background: #122734 }
-button:not(:disabled):hover, button[aria-current], #login, #savePolicy { background: #1b3847; color: var(--accent); border-color: #50b0a08c }
+button:not(:disabled):hover, button[aria-current], #savePolicy { background: #1b3847; color: var(--accent); border-color: #50b0a08c }
 button:disabled { cursor: default; opacity: .6 }
 button.danger { background: #d9685c0b; color: #ff998d; border-color: #d9685c66 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
@@ -36,7 +36,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: #66cbb3; vertica
 .muted { color: var(--muted) }
 .warn { color: #ffcc85 }
 #locked { max-width: 400px; margin: min(12vh, 85px) auto 0; padding: 26px }
-#login, #claimHumanToken { width: 100% }
+#claimHumanToken { width: 100% }
 #humanSetup { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 10px }
 #loginError:empty, #policyError:empty, #copyResult:empty { display: none }
 #principalChooser, #namespaceChooser { width: min(100%, 420px) }

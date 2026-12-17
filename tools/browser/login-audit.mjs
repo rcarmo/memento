@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 
-// This is a managed bearer, not a second authentication or session path.
+import { enterToken, signIn } from './sign-in.mjs';
+
 export async function auditLogin(page, base) {
-  const signIn = async (path, token) => {
+  const openAndSignIn = async (path, token) => {
     await page.goto(base + path);
-    assert.equal(await page.locator('input[type=password]').count(), 1);
-    await page.locator('#token').fill(token);
-    await page.locator(path === '/admin' ? '#login' : '#login button').click();
+    assert.equal(await page.locator('input[type=password]').count(), 0);
+    await signIn(page, token);
   };
   const reveal = async (copyWorks = true) => {
     await page.locator('#secret').waitFor();
@@ -57,7 +57,7 @@ export async function auditLogin(page, base) {
   const setup = await page.request.get(base + '/admin/api/setup');
   assert.equal((await setup.json()).available, false);
   assert.ok(await page.locator('#humanSetup').isHidden());
-  await signIn('/editor#path=%2Fprojects%2Fnode-003.md', human);
+  await openAndSignIn('/editor#path=%2Fprojects%2Fnode-003.md', human);
   await page.locator('#review').waitFor();
   assert.equal(await page.textContent('#identity'), 'human-admin');
   assert.equal(await page.textContent('#count'), '120');
@@ -70,21 +70,26 @@ export async function auditLogin(page, base) {
   await page.reload();
   await page.locator('#app').waitFor({ state: 'visible' });
   await page.click('#lock');
+  await page.locator('#signInLink').waitFor();
   assert.equal((await page.context().cookies(base)).filter(cookie => cookie.name === 'memento_session').length, 0);
-  await signIn('/admin', human);
+  await openAndSignIn('/admin', human);
   await page.getByRole('button', { name: 'Manage human token' }).click();
   const card = page.locator('[data-principal="human-admin"]');
   page.once('dialog', d => d.accept());
   await card.getByRole('button', { name: 'Rotate credential' }).click();
   const replacement = await reveal(false);
   assert.ok(human !== replacement);
-  await signIn('/editor', human);
-  await page.locator('#error').waitFor();
-  assert.equal(await page.locator('#files *').count(), 0);
-  await signIn('/editor/proposals', replacement);
+  await openAndSignIn('/editor', human);
+  await page.locator('#loginError').waitFor();
+  assert.equal(new URL(page.url()).pathname, '/login');
+  assert.equal(await page.locator('#token').inputValue(), '');
+  await openAndSignIn('/editor/proposals', replacement);
   await page.locator('#queue').waitFor();
   await page.click('#lock');
-  await signIn('/editor', 'ui-reader-token');
+  await page.locator('#signInLink').waitFor();
+  await page.goto(base + '/login?return=' + encodeURIComponent('//invalid.example/editor'));
+  await enterToken(page, 'ui-reader-token');
+  await page.waitForURL(base + '/editor');
   await page.locator('#browser').waitFor();
   assert.equal(await page.textContent('#count'), '40');
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
@@ -93,5 +98,6 @@ export async function auditLogin(page, base) {
   assert.equal(cookies[0].httpOnly, true);
   assert.equal(cookies[0].sameSite, 'Strict');
   await page.click('#lock');
+  await page.locator('#signInLink').waitFor();
   assert.equal((await page.context().cookies(base)).filter(cookie => cookie.name === 'memento_session').length, 0);
 }

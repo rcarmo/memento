@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
+import { signIn } from './sign-in.mjs';
 
 // Exercise the real Go route and locally embedded highlighters, not a mock API.
 export async function auditEditor(page, base) {
   const login = async (token, selector = '#source', tab = page) => {
-    if (!(await tab.locator('#token').isVisible())) {
-      await tab.locator('#lock').click();
-      await tab.locator('#token').waitFor({state:'visible'});
-    }
-    await tab.locator('#token').fill(token);
-    await tab.locator('#login button').click();
+    await tab.locator('#signInLink:visible, #lock:visible').first().waitFor();
+    if (await tab.locator('#lock').isVisible()) await tab.locator('#lock').click();
+    await signIn(tab, token);
     await tab.locator(selector).waitFor();
-    assert.equal(await tab.locator('#token').inputValue(), '');
+    assert.equal(await tab.locator('input[type=password]').count(), 0);
   };
   const clickDecision = async (tab, name, comment) => {
     await tab.getByLabel('Review comment').fill(comment);
@@ -146,8 +144,7 @@ export async function auditEditor(page, base) {
     try {
       await other.locator('#lock').click();
       await logoutSent;
-      assert.equal(await other.locator('#token').isDisabled(), true);
-      assert.equal(await other.locator('#login button').isDisabled(), true);
+      assert.equal(await other.locator('#signInLink').isVisible(), false);
     } finally { releaseLogout(); }
     await login('ui-writer-token', '#detail .badge', other);
     await other.getByRole('button', { name: 'Edit as new draft' }).click();
@@ -242,16 +239,17 @@ export async function auditEditor(page, base) {
   assert.equal(await page.getByText('Edit as new draft').count(), 0);
   assert.equal(await page.locator('#decisions .primary').count(), 0);
   // Hold a real, authorised response until a different user has signed in.
-  let release, arrived;
+  let release, arrived, completed;
+  const delivered = new Promise(resolve => { completed = resolve; });
   const gate = new Promise(resolve => { release = resolve; });
   const fetched = new Promise(resolve => { arrived = resolve; });
   await page.route('**/editor/api/proposal', async route => {
     const response = await route.fetch();
     arrived(response.status());
     await gate;
-    await route.fulfill({ response });
+    await route.fulfill({ response }).catch(() => {}); // The prior document may have been discarded.
+    completed();
   }, { times: 1 });
-  const returned = page.waitForResponse(r => r.url().endsWith('/editor/api/proposal'));
   await page.locator('#again').click();
   assert.equal(await fetched, 200);
   await page.locator('#lock').click();
@@ -260,7 +258,7 @@ export async function auditEditor(page, base) {
   assert.doesNotMatch(await page.locator('body').textContent(), /Editor test|Add a citation|Obsolete decision/);
   await login('ui-reader-token', '#restricted');
   release();
-  await (await returned).finished();
+  await delivered;
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal(await page.locator('#queue').isVisible(), false);
   assert.equal(await page.locator('#detail .badge, #items button, #decisions button').count(), 0);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { signIn } from './sign-in.mjs';
 
 export async function auditAdminDirectory(page, base) {
   const name = 'ui-scratch';
@@ -24,8 +25,7 @@ export async function auditAdminDirectory(page, base) {
     return credential;
   };
   await page.goto(base + '/admin?view=create');
-  await page.locator('#token').fill('ui-admin-token');
-  await page.locator('#login').click();
+  await signIn(page, 'ui-admin-token');
   await page.locator('#preset').selectOption('scratch');
   await page.locator('#name').fill(name);
   assert.ok((await page.locator('#summary').innerText()).includes(scratch));

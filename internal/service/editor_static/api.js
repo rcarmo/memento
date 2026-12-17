@@ -19,18 +19,3 @@ export async function request(action, payload) {
   }
   return result;
 }
-
-export async function browserSession(method = 'GET', credential = undefined) {
-  const response = await fetch('/auth/session', {
-    method, cache: 'no-store', credentials: 'same-origin', redirect: 'error',
-    headers: method === 'POST' ? { 'Content-Type': 'application/json' } : {},
-    body: method === 'POST' ? JSON.stringify(credential === undefined ? {} : { credential }) : undefined,
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(result.error || 'Browser session unavailable.');
-    error.status = response.status;
-    throw error;
-  }
-  return result;
-}

@@ -45,6 +45,10 @@ func TestSectionNavigation(t *testing.T) {
 				{"graph", prefix, tc.graph}, {"editor", "/editor", true},
 				{"proposals", "/editor/proposals", true}, {"admin", "/admin", tc.managed},
 			}
+			login, err := runtime.HTTPHooks.Route(t.Context(), "GET", "/login", nil, nil, "")
+			if err != nil || login == nil || login.Status != 200 || strings.Count(string(login.Body), `type="password"`) != 1 {
+				t.Fatalf("shared login unavailable: %v", err)
+			}
 			for _, page := range sections {
 				response, err := runtime.HTTPHooks.Route(t.Context(), "GET", page.route, nil, nil, "")
 				if err != nil || response == nil {
@@ -61,6 +65,9 @@ func TestSectionNavigation(t *testing.T) {
 					continue
 				}
 				body := string(response.Body)
+				if strings.Contains(body, `type="password"`) {
+					t.Fatalf("%s has its own password field", page.route)
+				}
 				_, rest, found := strings.Cut(body, `<nav class="memento-nav" aria-label="Memento">`)
 				nav, _, closed := strings.Cut(rest, "</nav>")
 				if response.Status != 200 || !found || !closed || strings.Count(nav, `aria-current="page"`) != 1 || strings.Count(nav, `data-section=`) != len(sections) {

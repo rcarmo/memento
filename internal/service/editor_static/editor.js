@@ -1,4 +1,5 @@
-import { request, browserSession } from './api.js';
+import { request } from './api.js';
+import { browserSession, loginLink } from '/auth/browser.js';
 import { FileTree } from './vendor/trees.js';
 import { createSearch } from './search.js';
 import { createQueue } from './proposals.js';
@@ -43,14 +44,11 @@ function closePanel() {
   $('panel').replaceChildren();
   reviewed = undefined;
 }
-function setLoginEnabled(enabled) {
-  $('token').disabled = $('login').querySelector('button').disabled = !enabled;
-}
 function lock(logout = true) {
   clearInterval(sessionRefresh);
   sessionRefresh = undefined;
   epoch++;
-  $('token').value = $('intent').value = $('filter').value = '';
+  $('intent').value = $('filter').value = '';
   file = submitted = undefined;
   tree?.cleanUp(); tree = undefined;
   search.clear(); search.configure(false);
@@ -58,8 +56,9 @@ function lock(logout = true) {
   main.hidden = $('lock').hidden = $('source').hidden = $('status').hidden = true;
   canPropose = false; routePending = false;
   for (const id of ['related', 'metadata', 'review', 'reload', 'audit', 'restricted']) $(id).hidden = true;
-  $('login').hidden = $('empty').hidden = false;
-  setLoginEnabled(!logout);
+  $('empty').hidden = false;
+  $('signedOut').hidden = logout;
+  $('signInLink').href = loginLink();
   $('title').textContent = 'Select a Markdown file';
   $('path').value = '/';
   for (const id of ['identity', 'files', 'filepath', 'state', 'revision', 'count']) $(id).replaceChildren();
@@ -76,9 +75,13 @@ function lock(logout = true) {
   }
   if (logout) {
     const locked = epoch;
-    browserSession('DELETE').catch(() => {
-      if (locked === epoch) message('Could not end the browser session. Retry before leaving.');
-    }).finally(() => { if (locked === epoch) setLoginEnabled(true); });
+    browserSession('DELETE').then(() => {
+      if (locked === epoch) $('signedOut').hidden = false;
+    }).catch(() => {
+      if (locked !== epoch) return;
+      $('lock').hidden = false;
+      message('Could not sign out. Choose Lock to retry.');
+    });
   }
 }
 // One in-flight action per tab. Lock remains available and invalidates replies,
@@ -89,7 +92,6 @@ function run(fn) {
     if (pending) return;
     const session = epoch;
     main.inert = pending = true;
-    setLoginEnabled(false);
     message();
     try {
       await fn(async (action, data) => {
@@ -110,7 +112,6 @@ function run(fn) {
     } finally {
       if (session === epoch) {
         main.inert = pending = false;
-        setLoginEnabled(true);
         if (routePending) restoreSection();
       }
     }
@@ -252,7 +253,7 @@ function markSection() {
   document.title = proposals ? 'Memento · Proposals' : 'Memento · Markdown editor';
   $('area').textContent = proposals ? 'PROPOSALS' : 'MARKDOWN EDITOR';
   $('welcome').textContent = proposals ? 'Review proposals' : 'Open your files';
-  $('login').querySelector('button').textContent = proposals ? 'Open proposals' : 'Open editor';
+  $('signInLink').href = loginLink();
 }
 function pushSection(url) {
   history.pushState(null, '', url);
@@ -298,29 +299,28 @@ bar.addEventListener('click', event => {
   restoreSection();
 });
 markSection();
-async function openSession(call, credential) {
-  $('token').value = '';
-  if (credential === undefined) {
-    try { await browserSession(); } catch (error) {
-      if (error.status !== 401) throw error;
-      try { await browserSession('POST'); } catch (proxyError) {
-        if (proxyError.status === 401) return;
-        throw proxyError;
-      }
+async function openSession(call) {
+  const owner = epoch;
+  try { await browserSession(); } catch (error) {
+    if (owner !== epoch) return;
+    if (error.status !== 401) throw error;
+    try { await browserSession('POST'); } catch (proxyError) {
+      if (proxyError.status === 401) return;
+      throw proxyError;
     }
-  } else await browserSession('POST', credential);
+  }
+  if (owner !== epoch) return;
   await list(call, '/');
-  $('login').hidden = true;
+  $('signedOut').hidden = true;
   main.hidden = $('lock').hidden = false;
   await showSection(call, true);
   clearInterval(sessionRefresh);
-  const owner = epoch;
+  if (owner !== epoch) return;
   sessionRefresh = setInterval(() => browserSession().catch(error => {
     if (owner === epoch && error.status === 401) lock(false);
   }), 60_000);
 }
-$('login').onsubmit = run(call => openSession(call, $('token').value.trim()));
-const resume = () => run(call => openSession(call))();
+const resume = run(openSession);
 void resume();
 window.addEventListener('pageshow', event => { if (event.persisted) void resume(); });
 $('filter').oninput = () => tree.setSearch($('filter').value || null);

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Memento · Sign in</title>
+  <link rel="stylesheet" href="/auth/login.css">
+</head>
+<body>
+  <div class="memento-bar"><!--memento-nav--></div>
+  <main>
+    <h1>Sign in to Memento</h1>
+    <p>Use your Memento access token for Editor, Proposals and Admin.</p>
+    <form id="login">
+      <label for="token">Access token</label>
+      <input id="token" type="password" autocomplete="off" required disabled>
+      <button disabled>Sign in</button>
+    </form>
+    <p id="loginError" role="alert" hidden></p>
+    <noscript>Enable JavaScript to sign in.</noscript>
+  </main>
+  <script type="module" src="/auth/browser.js"></script>
+</body>
+</html>

@@ -42,7 +42,7 @@ The web form's **Administrator** preset includes curator roles and shared conten
 
 The Go runtime serves the access manager at `/admin` and `/admin/namespaces` on the same origin as MCP. Use the same Graph, Editor, Proposals and Admin navigation on each page. Without a managed access store these routes return 503. Admin requires the `admin` role whether the caller uses a browser session or an explicit bearer. Responses are `no-store` and `nosniff`. Activity shows the latest 50 events.
 
-Lock clears the page, ends the browser session and ignores outstanding replies. The credential reveal stays open until you confirm that you saved the token. The [browser audit](evidence/ui-audit-2026-09-20.md) exercises the access boundary against a disposable Go instance.
+Editor, Proposals and Admin use one sign-in page at `/login`. Open **Sign in** from a section and enter your existing Memento token. Memento returns you to the page you opened, including file and proposal links, and reuses the session across sections according to your permissions. Lock clears the page, ends the browser session and ignores outstanding replies. The credential reveal stays open until you confirm that you saved the token. The [browser audit](evidence/ui-audit-2026-09-20.md) exercises the access boundary against a disposable Go instance.
 
 The form starts with editable presets:
 
@@ -62,7 +62,7 @@ Every write prefix must be inside a readable prefix. Broad root access and `admi
 
 If you don't have an administrator token, set `MEMENTO_LAN_SETUP=1` in the daemon environment (or in the env file passed to `--env-file`) and restart. Managed access must be enabled. Only turn this on on a trusted LAN: the first person who reaches **Admin** from the LAN can claim the token. If you use a reverse proxy, restrict access at the proxy before enabling setup. Memento checks the direct connection's peer, not forwarding headers.
 
-Open **Admin** by its LAN IP address (or a hostname listed in `mcp.allowed_origins`) and choose **Claim human token**. Save the token when it appears, then use it to sign in to **Editor**, **Proposals** or **Admin**. The reveal supports clipboard copy, a legacy copy fallback, manual selection and text download. Escape cannot close it, and the close button stays disabled until you confirm that the credential was saved.
+Open **Admin** by its LAN IP address (or a hostname listed in `mcp.allowed_origins`) and choose **Claim human token**. Save the token when it appears, then choose **Sign in** to use it on the shared login page. The reveal supports clipboard copy, a legacy copy fallback, manual selection and text download. Escape cannot close it, and the close button stays disabled until you confirm that the credential was saved.
 
 The first successful claim closes setup, including after a restart. Remove the environment setting once you have signed in. If `human-admin` already exists, use an existing administrator to manage the token; LAN setup will not replace, re-enable or overwrite that principal.
 
