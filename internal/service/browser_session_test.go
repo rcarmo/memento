@@ -422,6 +422,28 @@ func TestRuntimeBrowserSessionRoutingAndOptions(t *testing.T) {
 	}
 }
 
+func TestBrowserSessionReplacement(t *testing.T) {
+	sessions, _ := sessionFixture(t)
+	sessions.random = bytes.NewReader(append(bytes.Repeat([]byte{9}, 32), bytes.Repeat([]byte{10}, 32)...))
+	headers := sessionHeaders()
+	headers["cookie"], _ = sessionCookieHeader(t, sessions, `{"credential":"session-token"}`, "192.168.1.1")
+	post := func(token string, want int) {
+		t.Helper()
+		r, e := sessions.Handle(t.Context(), "POST", "/auth/session", headers, []byte(`{"credential":"`+token+`"}`), "192.168.1.1")
+		if e != nil || r.Status != want {
+			t.Fatal(r, e)
+		}
+	}
+	post("invalid", 401)
+	if p, e := sessions.Authenticate(t.Context(), headers); e != nil || p == nil {
+		t.Fatal(p, e)
+	}
+	post("session-token", 200)
+	if p, e := sessions.Authenticate(t.Context(), headers); e != nil || p != nil {
+		t.Fatal(p, e)
+	}
+}
+
 func TestBrowserSessionLimits(t *testing.T) {
 	sessions, now := sessionFixture(t)
 	if response, err := sessions.Handle(t.Context(), "POST", "/auth/session", sessionHeaders(), bytes.Repeat([]byte{' '}, 8193), "192.168.1.1"); err != nil || response.Status != 413 {
