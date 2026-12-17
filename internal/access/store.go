@@ -80,6 +80,23 @@ func (s *Store) WithDB(db *sql.DB) *Store {
 	return &Store{db: db, verifier: append([]byte{}, s.verifier...), random: rand.Reader, now: s.now}
 }
 
+// SessionFingerprint returns the non-plaintext digest retained by the managed
+// credential store. Browser sessions retain this value, never the bearer token.
+func (s *Store) SessionFingerprint(token string) string { return digest(s.verifier, token) }
+
+// AuthenticateSession rechecks the active credential on each browser request so
+// rotation, revocation, disable and delete invalidate an existing session.
+func (s *Store) AuthenticateSession(ctx context.Context, name, fingerprint string) (*Principal, error) {
+	if fingerprint == "" {
+		return nil, nil
+	}
+	principal, err := authenticate(ctx, s.db, fingerprint)
+	if err != nil || principal == nil || principal.Name != name {
+		return nil, err
+	}
+	return principal, nil
+}
+
 func (s *Store) timestamp() string { return s.now().UTC().Truncate(time.Second).Format(time.RFC3339) }
 func (s *Store) token() (string, error) {
 	s.randomMu.Lock()

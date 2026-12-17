@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 // Exercise the real Go route and locally embedded highlighters, not a mock API.
 export async function auditEditor(page, base) {
   const login = async (token, selector = '#source', tab = page) => {
+    if (!(await tab.locator('#token').isVisible())) {
+      await tab.locator('#lock').click();
+      await tab.locator('#token').waitFor({state:'visible'});
+    }
     await tab.locator('#token').fill(token);
     await tab.locator('#login button').click();
     await tab.locator(selector).waitFor();
@@ -113,7 +117,8 @@ export async function auditEditor(page, base) {
   await page.locator('#error').filter({ hasText: 'Add a comment' }).waitFor();
 
   // A second tab changes the record while the first is displaying its old version.
-  const other = await page.context().newPage();
+  const otherContext = await page.context().browser().newContext({viewport:{width:1440,height:1000},acceptDownloads:true,locale:'en-GB',timezoneId:'UTC',colorScheme:'dark'});
+  const other = await otherContext.newPage();
   try {
     await other.goto(base + original);
     await login('ui-admin-token', '#detail .badge', other);
@@ -145,7 +150,7 @@ export async function auditEditor(page, base) {
     await status('submitted', other);
     assert.notEqual(await other.locator('#detail a').getAttribute('href'), original);
     assert.equal(await other.locator('#decisions button').count(), 0);
-  } finally { await other.close(); }
+  } finally { await otherContext.close(); }
   await clickDecision(page, 'Reject', 'Replaced by the corrected proposal');
   await status('rejected');
   assert.equal(await link(), original);

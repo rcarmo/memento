@@ -359,6 +359,11 @@ func buildModelsOffRuntime(ctx context.Context, config RuntimeConfig, options Mo
 		runtime.AuditPrincipals = StaticAuditPrincipals(config.Authorization)
 	}
 	runtime.HTTPHooks = identity.HTTPHooks()
+	sessionOptions, err := BrowserSessionOptionsFromEnv(ops.lookupEnv)
+	if err != nil {
+		return nil, nil, err
+	}
+	sessions := NewBrowserSessions(identity, sessionOptions)
 	if config.MCP.ExperimentalFiles {
 		files, err := NewFileTransfers(ctx, jobs, server, options.Surface != "read_only")
 		if err != nil {
@@ -384,8 +389,8 @@ func buildModelsOffRuntime(ctx context.Context, config RuntimeConfig, options Mo
 	}
 	graphHTTP := GraphHTTP{navigation: navigation, Config: options.Graph, Snapshots: snapshotService, Refresh: coordinator, Policies: &GraphPolicyDirectory{Static: config.Authorization, Managed: graphManaged}}
 	metricsHTTP := LiveMetricsHTTP{Runtime: runtime}
-	editor := editorHTTP{navigation: navigation, jobs: jobs, readOnly: options.Surface == "read_only"}
-	adminHTTP := AdminHTTP{navigation: navigation, ProtectedReadPrefixes: config.Authorization.ProtectedReadPrefixes}
+	editor := editorHTTP{navigation: navigation, jobs: jobs, sessions: sessions, readOnly: options.Surface == "read_only"}
+	adminHTTP := AdminHTTP{navigation: navigation, Sessions: sessions, ProtectedReadPrefixes: config.Authorization.ProtectedReadPrefixes}
 	if managed != nil {
 		adminHTTP.Store = managed
 		if setup, _ := ops.lookupEnv("MEMENTO_LAN_SETUP"); setup == "1" {
@@ -394,6 +399,9 @@ func buildModelsOffRuntime(ctx context.Context, config RuntimeConfig, options Mo
 		}
 	}
 	runtime.HTTPHooks.Route = func(ctx context.Context, method, path string, headers map[string]string, body []byte, peer string) (*umcp.HTTPResponse, error) {
+		if response, routeErr := sessions.Handle(ctx, method, path, headers, body, peer); response != nil || routeErr != nil {
+			return response, routeErr
+		}
 		if response := iconResponse(method, path); response != nil {
 			return response, nil
 		}

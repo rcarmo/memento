@@ -1,4 +1,4 @@
-import { request } from './api.js';
+import { request, browserSession } from './api.js';
 import { FileTree } from './vendor/trees.js';
 import { createSearch } from './search.js';
 import { createQueue } from './proposals.js';
@@ -9,7 +9,7 @@ const markdown = { name: 'markdown', highlightFormatting: true, strikethrough: t
   taskLists: true, fencedCodeBlockHighlighting: true };
 let cm;
 new ResizeObserver(() => cm?.refresh()).observe($('source'));
-let token = '', epoch = 0, pending = false, file, tree, reviewed, submitted;
+let epoch = 0, pending = false, file, tree, reviewed, submitted, sessionRefresh;
 const dirty = () => file && cm.getValue() !== file.body && cm.getValue() !== submitted;
 const discard = () => !dirty() || confirm('Discard your unsubmitted changes?');
 const search = createSearch({ $, run, button, element, highlight, openFile, markdown });
@@ -43,9 +43,11 @@ function closePanel() {
   $('panel').replaceChildren();
   reviewed = undefined;
 }
-function lock() {
+function lock(logout = true) {
+  clearInterval(sessionRefresh);
+  sessionRefresh = undefined;
   epoch++;
-  token = $('token').value = $('intent').value = $('filter').value = '';
+  $('token').value = $('intent').value = $('filter').value = '';
   file = submitted = undefined;
   tree?.cleanUp(); tree = undefined;
   search.clear(); search.configure(false);
@@ -69,6 +71,13 @@ function lock() {
     $('source').replaceChildren();
     cm = undefined;
   }
+  if (logout) {
+    const locked = epoch;
+    $('login').inert = true;
+    browserSession('DELETE').catch(() => {
+      if (locked === epoch) message('Could not end the browser session. Retry before leaving.');
+    }).finally(() => { if (locked === epoch) $('login').inert = false; });
+  }
 }
 // One in-flight action per tab. Lock remains available and invalidates replies,
 // including failures, so they cannot display data in the next session.
@@ -83,7 +92,7 @@ function run(fn) {
       await fn(async (action, data) => {
         if (session !== epoch) throw new DOMException('Session changed', 'AbortError');
         let result;
-        try { result = await request(token, action, data || {}); }
+        try { result = await request(action, data || {}); }
         catch (error) {
           if (session !== epoch) throw new DOMException('Session changed', 'AbortError');
           throw error;
@@ -93,8 +102,7 @@ function run(fn) {
       });
     } catch (error) {
       if (session !== epoch) return;
-      if (error.status === 401) lock();
-      if (main.hidden) token = '';
+      if (error.status === 401) lock(false);
       message(error.message);
     } finally {
       if (session === epoch) {
@@ -286,14 +294,31 @@ bar.addEventListener('click', event => {
   restoreSection();
 });
 markSection();
-$('login').onsubmit = run(async call => {
-  token = $('token').value.trim();
+async function openSession(call, credential) {
   $('token').value = '';
+  if (credential === undefined) {
+    try { await browserSession(); } catch (error) {
+      if (error.status !== 401) throw error;
+      try { await browserSession('POST'); } catch (proxyError) {
+        if (proxyError.status === 401) return;
+        throw proxyError;
+      }
+    }
+  } else await browserSession('POST', credential);
   await list(call, '/');
   $('login').hidden = true;
   main.hidden = $('lock').hidden = false;
   await showSection(call, true);
-});
+  clearInterval(sessionRefresh);
+  const owner = epoch;
+  sessionRefresh = setInterval(() => browserSession().catch(error => {
+    if (owner === epoch && error.status === 401) lock(false);
+  }), 60_000);
+}
+$('login').onsubmit = run(call => openSession(call, $('token').value.trim()));
+const resume = () => run(call => openSession(call))();
+void resume();
+window.addEventListener('pageshow', event => { if (event.persisted) void resume(); });
 $('filter').oninput = () => tree.setSearch($('filter').value || null);
 $('related').onclick = run(call => search.related(call, file.path));
 $('location').onsubmit = run(call => {
@@ -361,7 +386,7 @@ $('submit').onsubmit = run(async call => {
 window.addEventListener('beforeunload', event => {
   if (dirty() || queue.hasComment()) { event.preventDefault(); event.returnValue = true; }
 });
-window.addEventListener('pagehide', lock);
+window.addEventListener('pagehide', () => lock(false));
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !pending) {
     if (search.escape()) return;

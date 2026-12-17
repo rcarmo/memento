@@ -16,6 +16,7 @@ const presets = {
 };
 
 let session = null;
+let sessionRefresh;
 let busy = false;
 let setupRequest = null;
 let directory = null;
@@ -44,8 +45,8 @@ const post = (path, body = {}) => api(path, { method: 'POST', body: JSON.stringi
 async function api(path, options = {}) {
   const owner = session;
   const response = await fetch('/admin/api/' + path, {
-    ...options, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: owner.abort.signal,
-    headers: { Authorization: 'Bearer ' + owner.bearer, 'Content-Type': 'application/json' },
+    ...options, cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal: owner.abort.signal,
+    headers: { 'Content-Type': 'application/json' },
   });
   if (session !== owner) throw new DOMException('Session changed', 'AbortError');
   if (!response.ok) {
@@ -89,7 +90,9 @@ function run(task) {
     }
   };
 }
-function lock(message = '') {
+function lock(message = '', logout = true) {
+  clearInterval(sessionRefresh);
+  sessionRefresh = undefined;
   setupRequest?.abort();
   setupRequest = null;
   session?.abort.abort();
@@ -107,27 +110,65 @@ function lock(message = '') {
   clearSecret();
   clearError();
   content.replaceChildren();
+  if (logout) {
+    $('#login').disabled = true;
+    browserSession('DELETE').catch(() => {
+      $('#loginError').textContent = 'Could not end the browser session. Reload to retry.';
+    }).finally(() => { if (!session) $('#login').disabled = false; });
+  }
 }
 $('#lock').onclick = () => lock();
-window.addEventListener('pagehide', () => lock());
-$('#signIn').onsubmit = async event => {
-  event.preventDefault();
+window.addEventListener('pagehide', () => lock('', false));
+async function browserSession(method = 'GET', credential = undefined) {
+  const response = await fetch('/auth/session', {
+    method, cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+    headers: method === 'POST' ? { 'Content-Type': 'application/json' } : {},
+    body: method === 'POST' ? JSON.stringify(credential === undefined ? {} : { credential }) : undefined,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(result.error || 'Browser session unavailable.');
+    error.status = response.status;
+    throw error;
+  }
+  return result;
+}
+function scheduleSessionRefresh(owner) {
+  clearInterval(sessionRefresh);
+  sessionRefresh = setInterval(() => browserSession('GET').catch(error => {
+    if (owner === session && error.status === 401) lock('', false);
+  }), 60_000);
+}
+async function signInToken(credential) {
   if (session || setupRequest) return;
-  const owner = { bearer: $('#token').value.trim(), abort: new AbortController() };
+  const owner = { abort: new AbortController() };
   session = owner;
   $('#token').value = '';
   $('#login').disabled = true;
   $('#loginError').textContent = '';
   try {
+    if (credential === undefined) {
+      try { await browserSession(); } catch (error) {
+        if (error.status !== 401) throw error;
+        await browserSession('POST');
+      }
+    } else await browserSession('POST', credential);
     directory = await api('namespaces');
     await render(false);
     if (session !== owner) return;
+    scheduleSessionRefresh(owner);
     $('#locked').hidden = true;
     $('#lock').hidden = $('#app').hidden = false;
   } catch (error) {
-    if (session === owner) lock(error.message);
+    if (session === owner) lock(credential === undefined && error.status === 401 ? '' : error.message, false);
   }
+}
+$('#signIn').onsubmit = event => {
+  event.preventDefault();
+  void signInToken($('#token').value.trim());
 };
+window.addEventListener('pageshow', event => { if (event.persisted) void signInToken(); });
+void signInToken();
 
 const setupForm = $('#humanSetup');
 async function setupFetch(method, signal) {

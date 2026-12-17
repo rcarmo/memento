@@ -23,12 +23,14 @@ type adminStore interface {
 	managedAccessStore
 	Directory(context.Context, []string) (access.Directory, error)
 	ApplyDirectory(context.Context, string, string, []string, access.DirectoryEdit) error
+	ApplyDirectoryFingerprint(context.Context, string, string, []string, access.DirectoryEdit) error
 }
 
 type AdminHTTP struct {
 	navigation            uiNavigation
 	Store                 adminStore
 	HumanSetup            humanSetup
+	Sessions              *BrowserSessions
 	setupOrigins          []string
 	ProtectedReadPrefixes []string
 }
@@ -113,11 +115,16 @@ func (h AdminHTTP) principal(item access.ManagedPrincipal) map[string]any {
 	return payload
 }
 func (h AdminHTTP) authenticate(ctx context.Context, headers map[string]string) (*access.Principal, error) {
-	token, ok := bearerToken(headers["authorization"])
-	if !ok || h.Store == nil {
+	if token, ok := bearerToken(headers["authorization"]); ok {
+		if h.Store == nil {
+			return nil, nil
+		}
+		return h.Store.Authenticate(ctx, token)
+	}
+	if h.Sessions == nil || headers["authorization"] != "" {
 		return nil, nil
 	}
-	return h.Store.Authenticate(ctx, token)
+	return h.Sessions.Authenticate(ctx, headers)
 }
 func (h AdminHTTP) principalAction(ctx context.Context, actor, path string, payload map[string]any) (any, error) {
 	parts := strings.Split(strings.TrimPrefix(path, adminRoutePrefix+"/api/principals/"), "/")
@@ -196,6 +203,9 @@ func (h AdminHTTP) Handle(ctx context.Context, method, path string, headers map[
 	if path == humanSetupRoute {
 		return h.setup(ctx, method, headers, body, peer)
 	}
+	if method != "GET" && h.Sessions != nil && headers["authorization"] == "" && sessionCookie(headers) != "" && !h.Sessions.sameOrigin(headers) {
+		return adminError("Open Memento directly to edit access.", 403)
+	}
 	actor, err := h.authenticate(ctx, headers)
 	if err != nil {
 		return nil, err
@@ -218,8 +228,16 @@ func (h AdminHTTP) Handle(ctx context.Context, method, path string, headers map[
 			if len(body) > 1<<20 || !utf8.Valid(body) || dec.Decode(&edit) != nil || dec.Decode(new(any)) != io.EOF || edit.Version == "" {
 				return adminError("invalid or unversioned access edit", 400)
 			}
-			token, _ := bearerToken(headers["authorization"])
-			err := h.Store.ApplyDirectory(ctx, actor.Name, token, h.ProtectedReadPrefixes, edit)
+			var err error
+			if token, ok := bearerToken(headers["authorization"]); ok {
+				err = h.Store.ApplyDirectory(ctx, actor.Name, token, h.ProtectedReadPrefixes, edit)
+			} else {
+				// A session-authenticated actor has just been revalidated above;
+				// a concurrent logout yields an empty digest, which the store
+				// rejects as ErrAdminChanged in the same writer transaction.
+				fingerprint := h.Sessions.fingerprint(headers, actor.Name)
+				err = h.Store.ApplyDirectoryFingerprint(ctx, actor.Name, fingerprint, h.ProtectedReadPrefixes, edit)
+			}
 			if errors.Is(err, access.ErrStaleDirectory) {
 				return adminError(err.Error(), 409)
 			}

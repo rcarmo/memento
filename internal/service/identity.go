@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/rcarmo/memento/internal/access"
@@ -15,6 +17,11 @@ type ManagedIdentity interface {
 	Authenticate(context.Context, string) (*access.Principal, error)
 	Policy(context.Context, string) (*access.NamespacePolicy, error)
 }
+type sessionManagedIdentity interface {
+	SessionFingerprint(string) string
+	AuthenticateSession(context.Context, string, string) (*access.Principal, error)
+}
+
 type BearerPrincipal struct {
 	Token     string
 	Principal access.Principal
@@ -25,6 +32,7 @@ type BearerPrincipal struct {
 // Configuration is copied at construction; managed policy is re-read per call.
 type Identity struct {
 	tokens        map[string]access.Principal
+	fingerprints  map[string]access.Principal
 	names         map[string]access.Principal
 	authorization access.AuthorizationConfig
 	managed       ManagedIdentity
@@ -32,7 +40,7 @@ type Identity struct {
 }
 
 func NewIdentity(tokens []BearerPrincipal, authorization access.AuthorizationConfig, managed ManagedIdentity, touch func()) (*Identity, error) {
-	identity := &Identity{tokens: map[string]access.Principal{}, names: map[string]access.Principal{}, authorization: copyAuthorization(authorization), managed: managed, touch: touch}
+	identity := &Identity{tokens: map[string]access.Principal{}, fingerprints: map[string]access.Principal{}, names: map[string]access.Principal{}, authorization: copyAuthorization(authorization), managed: managed, touch: touch}
 	// Mirror dict(bearer_tokens): duplicate token keys keep their final principal
 	// but retain their first insertion position for duplicate-name diagnostics.
 	order := []string{}
@@ -41,6 +49,7 @@ func NewIdentity(tokens []BearerPrincipal, authorization access.AuthorizationCon
 			order = append(order, entry.Token)
 		}
 		identity.tokens[entry.Token] = copyPrincipal(entry.Principal)
+		identity.fingerprints[staticSessionFingerprint(entry.Token)] = copyPrincipal(entry.Principal)
 	}
 	for _, token := range order {
 		principal := identity.tokens[token]
@@ -86,13 +95,11 @@ func bearerToken(value string) (string, bool) {
 	return value[7:], true
 }
 
-// AuthenticateHeaders expects lowercase header keys supplied by the transport.
-// Only the scheme is case-insensitive; credentials are never trimmed or folded.
-func (i *Identity) AuthenticateHeaders(ctx context.Context, headers map[string]string) (*access.Principal, error) {
-	token, ok := bearerToken(headers["authorization"])
-	if !ok {
-		return nil, nil
-	}
+func staticSessionFingerprint(token string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
+}
+
+func (i *Identity) authenticateToken(ctx context.Context, token string) (*access.Principal, error) {
 	if i.managed != nil {
 		return i.managed.Authenticate(ctx, token)
 	}
@@ -102,6 +109,42 @@ func (i *Identity) AuthenticateHeaders(ctx context.Context, headers map[string]s
 	}
 	copied := copyPrincipal(principal)
 	return &copied, nil
+}
+
+// SessionCredential validates a bearer and returns only a durable fingerprint
+// for the server-side browser session.
+func (i *Identity) SessionCredential(ctx context.Context, token string) (*access.Principal, string, error) {
+	principal, err := i.authenticateToken(ctx, token)
+	if err != nil || principal == nil {
+		return principal, "", err
+	}
+	if managed, ok := i.managed.(sessionManagedIdentity); ok {
+		return principal, managed.SessionFingerprint(token), nil
+	}
+	return principal, staticSessionFingerprint(token), nil
+}
+
+// AuthenticateSession revalidates the original credential on every request.
+func (i *Identity) AuthenticateSession(ctx context.Context, name, fingerprint string) (*access.Principal, error) {
+	if managed, ok := i.managed.(sessionManagedIdentity); ok {
+		return managed.AuthenticateSession(ctx, name, fingerprint)
+	}
+	principal, ok := i.fingerprints[fingerprint]
+	if !ok || principal.Name != name {
+		return nil, nil
+	}
+	copied := copyPrincipal(principal)
+	return &copied, nil
+}
+
+// AuthenticateHeaders expects lowercase header keys supplied by the transport.
+// Only the scheme is case-insensitive; credentials are never trimmed or folded.
+func (i *Identity) AuthenticateHeaders(ctx context.Context, headers map[string]string) (*access.Principal, error) {
+	token, ok := bearerToken(headers["authorization"])
+	if !ok {
+		return nil, nil
+	}
+	return i.authenticateToken(ctx, token)
 }
 func (i *Identity) AuthenticateRequest(ctx context.Context, method, path string, headers map[string]string, peer string) (*umcp.Principal, error) {
 	if i.touch != nil {

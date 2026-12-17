@@ -40,16 +40,9 @@ The web form's **Administrator** preset includes curator roles and shared conten
 
 ## Web UI
 
-The Go runtime serves the access manager at `/admin` and `/admin/namespaces` on the same origin as MCP. Use the same Graph, Editor, Proposals and Admin navigation on each page. Without a managed access store these routes return 503; API reads and writes require an explicit administrator bearer. Responses are `no-store` and `nosniff`. Activity is bounded to the latest 50 events, matching the Python UI contract.
+The Go runtime serves the access manager at `/admin` and `/admin/namespaces` on the same origin as MCP. Use the same Graph, Editor, Proposals and Admin navigation on each page. Without a managed access store these routes return 503. Admin requires the `admin` role whether the caller uses a browser session or an explicit bearer. Responses are `no-store` and `nosniff`. Activity shows the latest 50 events.
 
-Lock clears page content and credential text, and ignores outstanding replies from the previous session. Closing the credential dialog, including Escape, clears the displayed secret. The [browser audit](evidence/ui-audit-2026-09-20.md) exercises this boundary against a disposable Go instance.
-
-Open `/admin` and enter a managed administrator token. The browser:
-
-* keeps it only in JavaScript memory for the current tab;
-* sends it as `Authorization: Bearer ...` on every `/admin/api/*` request;
-* does not use cookies, local storage, session storage, URLs or service workers;
-* forgets it on reload, lock or tab close.
+Lock clears the page, ends the browser session and ignores outstanding replies. The credential reveal stays open until you confirm that you saved the token. The [browser audit](evidence/ui-audit-2026-09-20.md) exercises the access boundary against a disposable Go instance.
 
 The form starts with editable presets:
 
@@ -73,6 +66,8 @@ Open **Admin** by its LAN IP address (or a hostname listed in `mcp.allowed_origi
 
 The first successful claim closes setup, including after a restart. Remove the environment setting once you have signed in. If `human-admin` already exists, use an existing administrator to manage the token; LAN setup will not replace, re-enable or overwrite that principal.
 
+After sign-in, Memento creates a random `HttpOnly`, `SameSite=Strict` browser session cookie for Editor, Proposals and Admin. JavaScript never receives the session value. The default absolute lifetime is 12 hours and the idle timeout is 2 hours; successful API use extends the idle deadline. The status check in an open tab detects expiry without keeping an idle session alive. Lock and logout delete the session. Rotation, revocation, disable and delete invalidate it immediately. Restarting Memento also clears in-memory browser sessions. Configure `MEMENTO_BROWSER_SESSION_TTL`, `MEMENTO_BROWSER_SESSION_IDLE` and `MEMENTO_BROWSER_SESSION_SECURE` when the deployment needs different limits or HTTPS-only cookies.
+
 If you already have an administrator token, the existing **Principals → Create human token** path works without enabling LAN setup.
 
 `human-admin` is a normal managed principal using the Administrator preset. The name confers no privileges. Use **Manage human token** to review or edit its grants, rotate a lost token or revoke it. Rotation invalidates the previous token immediately. Keep it separate from agent credentials: it is an administrator bearer, not a browser-only secret.
@@ -84,6 +79,8 @@ memento-go --env-file /run/secrets/memento.env --config /etc/memento/config.json
 ```
 
 The command removes `human-admin`, its credential and the one-time claim marker in one transaction, leaving every other principal unchanged. It records an `operator-recovery` audit event. Restart with `MEMENTO_LAN_SETUP=1` before opening Admin again. This is a local operator command, not an HTTP endpoint.
+
+An authenticating reverse proxy can pass a bearer in a separate header. Set `MEMENTO_PROXY_AUTH_HEADER` to a non-`Authorization` header and `MEMENTO_TRUSTED_PROXY_CIDRS` to the exact proxy addresses or prefixes that may set it. Both settings are required together. Memento accepts that header only when the direct TCP peer is trusted; it ignores forwarded-address headers and never trusts a client-provided value from another peer. Configure the proxy to strip that header from client requests and set its own value only after authenticating the user. Forward the public `Host`, add the exact HTTPS origin to `mcp.allowed_origins`, and set `MEMENTO_BROWSER_SESSION_SECURE=1` for HTTPS. The header must contain `Bearer <token>` for an existing Memento principal. Lock ends the Memento session; revisiting the site through a proxy that still authenticates you can sign you back in. Ordinary Authorization headers and agent/MCP bearer authentication keep their existing behaviour.
 
 ### Namespaces and effective access
 

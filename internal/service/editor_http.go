@@ -23,7 +23,19 @@ var editorStatic embed.FS
 type editorHTTP struct {
 	navigation uiNavigation
 	jobs       *Jobs
+	sessions   *BrowserSessions
 	readOnly   bool
+}
+
+func (h editorHTTP) authenticate(ctx context.Context, headers map[string]string) (*access.Principal, error) {
+	principal, err := h.jobs.Identity.AuthenticateHeaders(ctx, headers)
+	if headers["authorization"] != "" || h.sessions == nil || sessionCookie(headers) == "" {
+		return principal, err
+	}
+	if !h.sessions.sameOrigin(headers) {
+		return nil, nil
+	}
+	return h.sessions.Authenticate(ctx, headers)
 }
 
 // Only the application shell is public. Neither simulated graph identity nor
@@ -58,7 +70,7 @@ func (h editorHTTP) handle(ctx context.Context, method, route string, headers ma
 	if method != "POST" || !ok {
 		return adminNotFound(), nil
 	}
-	principal, err := h.jobs.Identity.AuthenticateHeaders(ctx, headers)
+	principal, err := h.authenticate(ctx, headers)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +92,7 @@ func (h editorHTTP) handle(ctx context.Context, method, route string, headers ma
 	const job = "editor"
 	result, err := h.jobs.Workers.Call(ctx, job, func(ctx context.Context) (any, error) {
 		return h.jobs.run(ctx, *principal, nil, job, func(ctx context.Context, c *ProposalControls, actor ProposalActor) (map[string]any, SuccessOptions, error) {
-			current, err := h.jobs.Identity.AuthenticateHeaders(ctx, headers)
+			current, err := h.authenticate(ctx, headers)
 			if err != nil {
 				return nil, SuccessOptions{}, err
 			}

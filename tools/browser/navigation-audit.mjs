@@ -106,15 +106,15 @@ export async function auditNavigation(page, base) {
   await page.locator('.graph-actions').waitFor();
   await checkDraw();
   await page.goBack();
-  await page.locator('#locked').waitFor();
-  assert.equal(await page.locator('#content').textContent(), '');
+  await page.locator('#app').waitFor({state:'visible'});
+  assert.notEqual(await page.locator('#content').textContent(), '');
   assert.equal(await page.locator('#token').inputValue(), '');
   await page.goForward();
   await link('graph').and(bar.locator('[aria-current=page]')).waitFor();
   await checkDraw();
   await page.setViewportSize({ width: 1340, height: 820 });
   await link('editor').click();
-  await page.locator('#login button').waitFor();
+  await page.locator('#browser').waitFor({state:'visible'});
   await page.goBack();
   await checkDraw();
 

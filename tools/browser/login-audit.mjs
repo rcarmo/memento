@@ -63,7 +63,14 @@ export async function auditLogin(page, base) {
   assert.equal(await page.textContent('#count'), '120');
   await page.click('[data-section=proposals]');
   await page.locator('#queue').waitFor();
+  assert.equal((await page.context().cookies(base)).filter(cookie => cookie.name === 'memento_session').length, 1);
+  await page.goto(base + '/admin');
+  await page.locator('#app').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#locked').isVisible(), false);
+  await page.reload();
+  await page.locator('#app').waitFor({ state: 'visible' });
   await page.click('#lock');
+  assert.equal((await page.context().cookies(base)).filter(cookie => cookie.name === 'memento_session').length, 0);
   await signIn('/admin', human);
   await page.getByRole('button', { name: 'Manage human token' }).click();
   const card = page.locator('[data-principal="human-admin"]');
@@ -81,5 +88,10 @@ export async function auditLogin(page, base) {
   await page.locator('#browser').waitFor();
   assert.equal(await page.textContent('#count'), '40');
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
-  assert.equal((await page.context().cookies()).length, 0);
+  const cookies = (await page.context().cookies(base)).filter(cookie => cookie.name === 'memento_session');
+  assert.equal(cookies.length, 1);
+  assert.equal(cookies[0].httpOnly, true);
+  assert.equal(cookies[0].sameSite, 'Strict');
+  await page.click('#lock');
+  assert.equal((await page.context().cookies(base)).filter(cookie => cookie.name === 'memento_session').length, 0);
 }

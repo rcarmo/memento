@@ -73,8 +73,7 @@ export async function auditAdminDirectory(page, base) {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth===document.documentElement.clientWidth));
   await selectNamespace.selectOption('/projects/');
   await page.locator(`[data-grants=${name}] a`).click();
-  await page.locator('#token').fill('ui-admin-token');
-  await page.locator('#login').click();
+  await page.locator('#app').waitFor({state:'visible'});
   await card.waitFor();
   assert.equal(await page.locator('#content article').count(),1);
   assert.equal(await card.getByRole('link',{name:'View scoped graph'}).getAttribute('href'),`/graph?as=${name}`);
@@ -85,8 +84,7 @@ export async function auditAdminDirectory(page, base) {
   assert.ok(await page.evaluate(()=>window.__mementoGraphScene.nodes.every(n=>['/projects/','/skills/'].some(prefix=>n.path.startsWith(prefix)))));
   await page.locator('.memento-nav [data-section=admin]').click();
   assert.equal(new URL(page.url()).searchParams.get('principal'),name);
-  await page.locator('#token').fill('ui-admin-token');
-  await page.locator('#login').click();
+  await page.locator('#app').waitFor({state:'visible'});
   await card.waitFor();
   page.once('dialog',d=>d.accept());
   await card.getByRole('button',{name:'Rotate credential',exact:true}).click();

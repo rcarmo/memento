@@ -1,8 +1,8 @@
-export async function request(token, action, payload) {
+export async function request(action, payload) {
+  const headers = { 'Content-Type': 'application/json' };
   const response = await fetch('/editor/api/' + action, {
-    method: 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    method: 'POST', cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+    headers, body: JSON.stringify(payload),
   });
   // A redacted transport failure can have an empty body. Keep its status,
   // especially 401 (lock the tab) and 5xx (indeterminate mutations).
@@ -14,6 +14,21 @@ export async function request(token, action, payload) {
   }
   if (!response.ok) {
     const error = new Error(result.error || result.message || `Request failed (${response.status})`);
+    error.status = response.status;
+    throw error;
+  }
+  return result;
+}
+
+export async function browserSession(method = 'GET', credential = undefined) {
+  const response = await fetch('/auth/session', {
+    method, cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+    headers: method === 'POST' ? { 'Content-Type': 'application/json' } : {},
+    body: method === 'POST' ? JSON.stringify(credential === undefined ? {} : { credential }) : undefined,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(result.error || 'Browser session unavailable.');
     error.status = response.status;
     throw error;
   }

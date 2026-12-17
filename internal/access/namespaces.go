@@ -187,8 +187,18 @@ func (d Directory) validateEdits(changes []PolicyEdit) error {
 // ApplyDirectory locks the SQLite writer before rechecking the bearer and
 // revision. No filesystem operation is involved, including on rename/remove.
 func (s *Store) ApplyDirectory(ctx context.Context, actor, token string, protected []string, edit DirectoryEdit) error {
+	return s.applyDirectory(ctx, actor, digest(s.verifier, token), protected, edit)
+}
+
+// ApplyDirectoryFingerprint applies an edit after authenticating a browser
+// session's existing non-plaintext managed credential digest.
+func (s *Store) ApplyDirectoryFingerprint(ctx context.Context, actor, fingerprint string, protected []string, edit DirectoryEdit) error {
+	return s.applyDirectory(ctx, actor, fingerprint, protected, edit)
+}
+
+func (s *Store) applyDirectory(ctx context.Context, actor, fingerprint string, protected []string, edit DirectoryEdit) error {
 	return s.writeTransaction(ctx, func(tx *sql.Tx) error {
-		principal, err := authenticate(ctx, tx, digest(s.verifier, token))
+		principal, err := authenticate(ctx, tx, fingerprint)
 		if err != nil {
 			return err
 		}
